@@ -59,6 +59,18 @@ flowchart LR
   I -. your answer .-> B
 ```
 
+- **Three ways to run, set once.** Settings → New projects holds your defaults, and a new project is just a folder, a goal and **Start**:
+
+  |                | Fast                       | Balanced (default)                              | Thorough                      |
+  | -------------- | -------------------------- | ----------------------------------------------- | ----------------------------- |
+  | Reviews        | Tests decide               | By risk: small, safe tasks merge on their tests | Every task, by a different AI |
+  | Questions      | Agents decide and tell you | Ask you, in the Inbox, while other work goes on | Ask you before it starts      |
+  | Parallel tasks | 3                          | 2                                               | 1                             |
+
+  Every preset keeps the same safety rules: the last task is checked against the whole goal, a project without tests is always reviewed, and no AI reviews its own work. **Customize** changes any of it for one project.
+
+- **Review by risk.** Changes to security or payment code, secrets, database migrations, dependencies, CI or deploy settings, and big changes always get a full review; the log says why each task got the review it did.
+- **Quick task.** A short goal like "fix the footer link" can skip planning: one task, built, tested and reviewed.
 - **Right-sized plans.** The planner estimates each task's size and risk; tiny tasks are folded together and oversized ones are split, because every task pays for a build, a test run and a review.
 - **The last review checks the whole goal**, so the project finishes without an extra planner round, or the gaps go into the next plan.
 - **One task per piece of work.** Retries reuse the task, and re-planned work replaces the failed task instead of adding a twin, so "3 of 7" means three of seven.
@@ -171,7 +183,7 @@ PLENUM_DEMO=1 npm run desktop
 npm run plenum -- doctor --live              # which AIs are connected
 npm run plenum -- chat --use claude:opus     # chat; /use codex switches mid-chat
 npm run plenum -- ask "..."                  # council: everyone answers, one merged result
-npm run plenum -- project new ./my-repo --goal "..." --test "npm test" --parallel 2
+npm run plenum -- project new ./my-repo --goal "..." --preset balanced   # or --quick
 npm run plenum -- project run <id>           # work until the goal is met
 npm run plenum -- project steer <id> "..."   # tell it what to change (--apply to apply)
 npm run plenum -- project status <id>
@@ -191,8 +203,8 @@ Data lives in `~/.plenum` (set `PLENUM_HOME` to move it).
 
 **1.0** is the first public release (1.0.1 is the latest update): see the [changelog](CHANGELOG.md). It was checked with a 24-hour soak (11,250 tasks through simulated crashes, usage limits and forced restarts), real projects built by real AIs and scored by hidden tests, and an end-to-end suite that drives every screen. The numbers are in [bench/RESULTS.md](bench/RESULTS.md).
 
-Next, in 1.1: a much shorter New project dialog, with your defaults in Settings and three presets (Fast, Balanced and
-Thorough).
+Next, in 1.2: each project knows what it's made for (phone or computer, light or dark) and what's out of scope, so
+checks and reviews cover only what matters.
 
 ## Development
 

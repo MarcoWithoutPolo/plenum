@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+**Simpler.** A new project is a folder, a goal and **Start**.
+
+- **Settings → New projects:** your defaults for every new project, set once: a preset, the team (the best AI for
+  each job, or your own order), permissions, the projects folder, and whether to suggest Quick task. A project copies
+  them when it's made, so changing them never touches a project that already exists.
+- **Three presets** instead of a dozen settings: **Fast** (tests decide, agents decide and tell you, three tasks at
+  once), **Balanced** (reviews by risk, questions in the Inbox, two at once) and **Thorough** (every task reviewed,
+  questions before it starts, one at a time). Customize changes any of it for one project.
+- **Review by risk** (Balanced): when a task's tests pass, a small change with nothing sensitive merges on its
+  tests, a medium one gets a light review, and a risky one a full review. Security and payment code, secrets,
+  migrations, dependencies, CI and deploy settings, big changes and tasks the planner rated high are always risky.
+  The log says which it was and why.
+- **Start at once:** Fast and Balanced projects start immediately. The planner's first look happens inside the run:
+  its draft tasks are queued, its questions go to the Inbox, and only the tasks that need an answer wait for it.
+  With "Decide and tell me" the recommended answers are taken and noted as assumptions. Thorough keeps the questions
+  step before Start. If you leave "done when" empty, the planner drafts it.
+- **Quick task:** a short goal that reads like one change ("fix the footer link") is one task, with no planning.
+  If it turns out bigger, **Make it a full project** hands it to the planner.
+- The project page says how a project runs (its preset, or Custom), and project settings start with the preset.
+- `plenum project new` takes `--preset` and `--quick`, and otherwise uses your defaults.
+- Projects made before 1.1 open unchanged, shown as Custom.
+
 ## 1.0.1
 
 The first update: making sure updates work, plus fixes found in the first days of 1.0.
