@@ -68,7 +68,11 @@ export const GitHubLink = z.object({
 });
 export type GitHubLink = z.infer<typeof GitHubLink>;
 
-export const ReviewEffort = z.enum(['same', 'light', 'none']);
+/**
+ * same: as in the team. light: reviewers at their lightest effort. none: tests decide (the last
+ * task and projects without tests are still reviewed). risk (1.1): by each task's risk.
+ */
+export const ReviewEffort = z.enum(['same', 'light', 'none', 'risk']);
 export type ReviewEffort = z.infer<typeof ReviewEffort>;
 
 export const Project = z.object({
@@ -109,6 +113,10 @@ export const Project = z.object({
   /** A test command the clarify step suggested, waiting for you to accept it. */
   proposedTestCommand: z.string().nullable(),
   github: GitHubLink.nullable(),
+  /** The preset it was made with (1.1); null for Custom, and for every project from before 1.1. */
+  preset: z.enum(['fast', 'balanced', 'thorough']).nullable(),
+  /** A quick task (1.1): one task, the goal itself, and no planner. */
+  quick: z.boolean(),
   status: ProjectStatus,
   statusReason: z.string().nullable(),
   createdAt: z.number(),

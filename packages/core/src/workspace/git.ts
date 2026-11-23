@@ -365,6 +365,13 @@ export class Workspace {
     return { diff: diff.slice(0, maxChars), stat, truncated: diff.length > maxChars };
   }
 
+  /** The files a task's branch changed, against the integration branch (renames by new name). */
+  async taskFiles(taskId: string): Promise<string[]> {
+    const range = `${this.integrationBranch}...HEAD`;
+    const names = await out(this.taskPath(taskId), ['diff', '--name-only', range]);
+    return names.split('\n').filter(Boolean);
+  }
+
   /**
    * Merge a task branch into the integration branch, one task at a time.
    *

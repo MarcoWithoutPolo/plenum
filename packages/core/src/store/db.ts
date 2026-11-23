@@ -281,6 +281,12 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
       CREATE INDEX IF NOT EXISTS brain_events_at ON brain_events (at);
     `);
   },
+  // v20 (1.1): the preset a project was made with (null: Custom, and every older project), and
+  // quick tasks (one task, no planner).
+  (db) => {
+    addColumn(db, 'projects', 'preset', 'TEXT');
+    addColumn(db, 'projects', 'quick', 'INTEGER NOT NULL DEFAULT 0');
+  },
 ];
 
 /** ALTER TABLE ADD COLUMN that is safe to run again (a restored or rewound database). */

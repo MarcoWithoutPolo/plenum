@@ -763,9 +763,11 @@ export function ProjectSettingsDialog({
             hint={
               reviewEffort === 'none'
                 ? 'A task whose tests pass merges without a reviewer: the quickest, but nothing catches a wrong README or a missed case. The last task is still reviewed against the goal, and a project with no test command is always reviewed.'
-                : reviewEffort === 'light'
-                  ? 'Reviewers think at their lightest level, or use their fast model: quicker, and lighter on your plan.'
-                  : 'Reviewers run at the model and effort set in the team.'
+                : reviewEffort === 'risk'
+                  ? 'Small, low-risk tasks merge on their tests; others get a light review, and risky ones (security, migrations, dependencies, deploy settings, big changes) a full one. The last task is still reviewed against the goal.'
+                  : reviewEffort === 'light'
+                    ? 'Reviewers think at their lightest level, or use their fast model: quicker, and lighter on your plan.'
+                    : 'Reviewers run at the model and effort set in the team.'
             }
           >
             <Segmented
@@ -774,7 +776,8 @@ export function ProjectSettingsDialog({
               value={reviewEffort}
               onChange={setReviewEffort}
               options={[
-                { value: 'same' as const, label: 'As in the team' },
+                { value: 'same' as const, label: 'Every task' },
+                { value: 'risk' as const, label: 'By risk' },
                 { value: 'light' as const, label: 'Light' },
                 { value: 'none' as const, label: 'Tests only' },
               ]}

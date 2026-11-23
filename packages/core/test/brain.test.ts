@@ -1946,6 +1946,57 @@ describe('Faster loop (v0.9.1)', () => {
     });
   });
 
+  describe('Review effort: by risk (1.1)', () => {
+    const THREE = JSON.stringify({
+      done: false,
+      tasks: [
+        { title: 'Add sum', spec: 'Create sum.js exporting (a, b) => a + b.' },
+        { title: 'Add a dependency', spec: 'Add left-pad to package.json.' },
+        { title: 'Add a note', spec: 'Create NOTE.md.' },
+      ],
+    });
+    // One task at a time, in order: what's already in the folder says which one this is.
+    const build = (req: RunRequest) => {
+      if (!existsSync(join(req.cwd, 'sum.js'))) writeSum('a + b')(req);
+      else if (!existsSync(join(req.cwd, 'package.json')))
+        writeFileSync(
+          join(req.cwd, 'package.json'),
+          '{ "name": "greeter", "scripts": { "test": "node -e 0" }, "dependencies": { "left-pad": "1.3.0" } }\n',
+        );
+      else writeFileSync(join(req.cwd, 'NOTE.md'), 'note\n');
+    };
+    const APPROVE_DONE =
+      '{"approve": true, "issues": [], "summary": "Looks right", "goal_met": true}';
+
+    it('merges a small task on its tests, fully reviews one that touches dependencies, and still checks the goal', async () => {
+      let plans = 0;
+      const { store, brain, project, claude } = await setup({
+        claude: {
+          reply: (req) => (req.role === 'planner' ? (plans++ === 0 ? THREE : DONE) : APPROVE_DONE),
+        },
+        codex: { reply: 'built', act: build },
+      });
+      store.projects.update(project.id, { reviewEffort: 'risk' });
+      const reviews = () => claude.requests.filter((r) => r.role === 'reviewer').length;
+      const messages = () => store.projects.events(project.id).map((e) => e.message);
+      for (let i = 0; i < 12 && store.projects.get(project.id)?.status !== 'done'; i++)
+        await brain.round();
+      expect(store.projects.listTasks(project.id).map((t) => t.status)).toEqual([
+        'merged',
+        'merged',
+        'merged',
+      ]);
+      expect(
+        messages().some((m) =>
+          /^Low risk \(\d+ lines?, no sensitive files\): merged on its tests$/.test(m),
+        ),
+      ).toBe(true);
+      expect(messages()).toContain('High risk: it changes dependencies, so a full review');
+      // The dependency task and the last task (the goal check) were reviewed; the small one wasn't.
+      expect(reviews()).toBe(2);
+    });
+  });
+
   /** Codex builds; Claude rejects twice, then Gemini is asked for a second opinion. */
   async function secondOpinion(gemini: string) {
     let plans = 0;

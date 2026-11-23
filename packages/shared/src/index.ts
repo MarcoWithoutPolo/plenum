@@ -8,3 +8,4 @@ export * from './shots.js';
 export * from './registry.js';
 export * from './models.js';
 export * from './text.js';
+export * from './presets.js';

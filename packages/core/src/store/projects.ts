@@ -62,6 +62,8 @@ export interface NewProject {
   github?: GitHubLink | null;
   /** Created by the wizard before its clarify step; the brain won't run it yet. */
   draft?: boolean;
+  preset?: Project['preset'];
+  quick?: boolean;
 }
 
 type ProjectPatch = Partial<
@@ -85,6 +87,8 @@ type ProjectPatch = Partial<
     | 'designDirection'
     | 'proposedTestCommand'
     | 'github'
+    | 'preset'
+    | 'quick'
   >
 >;
 
@@ -141,6 +145,8 @@ export class ProjectStore {
       designDirection: input.designDirection ?? null,
       proposedTestCommand: null,
       github: input.github ?? null,
+      preset: input.preset ?? null,
+      quick: input.quick ?? false,
       status: input.draft ? 'draft' : 'idle',
       statusReason: null,
       createdAt: now,
@@ -151,8 +157,8 @@ export class ProjectStore {
         `INSERT INTO projects (id, name, repo_path, goal, done_when, test_command, base_branch,
            integration_branch, routing, max_attempts, retry_strategy, ask_policy, permissions,
            design_direction, github, status, max_parallel, adaptive_team, pages, visual_review,
-           review_effort, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           review_effort, preset, quick, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         project.id,
@@ -176,6 +182,8 @@ export class ProjectStore {
         JSON.stringify(project.pages),
         project.visualReview ? 1 : 0,
         project.reviewEffort,
+        project.preset,
+        project.quick ? 1 : 0,
         now,
         now,
       );
@@ -219,7 +227,7 @@ export class ProjectStore {
            max_attempts = ?, retry_strategy = ?, ask_policy = ?, permissions = ?,
            design_direction = ?, proposed_test_command = ?, github = ?, max_parallel = ?,
            adaptive_team = ?, preview_command = ?, pages = ?, visual_review = ?, review_effort = ?,
-           updated_at = ? WHERE id = ?`,
+           preset = ?, quick = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         next.name,
@@ -240,6 +248,8 @@ export class ProjectStore {
         JSON.stringify(cleanPages(next.pages)),
         next.visualReview ? 1 : 0,
         next.reviewEffort,
+        next.preset,
+        next.quick ? 1 : 0,
         next.updatedAt,
         id,
       );
@@ -577,8 +587,9 @@ function toProject(r: Row): Project {
     previewCommand: (r.preview_command as string | null) ?? null,
     pages: cleanPages((parse(r.pages) as string[] | null) ?? ['/']),
     visualReview: r.visual_review !== 0,
-    reviewEffort:
-      r.review_effort === 'light' || r.review_effort === 'none' ? r.review_effort : 'same',
+    reviewEffort: (['light', 'none', 'risk'] as const).includes(r.review_effort as 'risk')
+      ? (r.review_effort as Project['reviewEffort'])
+      : 'same',
     retryStrategy: ((r.retry_strategy as string | null) ?? 'same') as RetryStrategy,
     askPolicy: ((r.ask_policy as string | null) ?? 'ask') as AskPolicy,
     permissions: {
@@ -588,6 +599,9 @@ function toProject(r: Row): Project {
     designDirection: (r.design_direction as string | null) ?? null,
     proposedTestCommand: (r.proposed_test_command as string | null) ?? null,
     github: parse(r.github) as GitHubLink | null,
+    preset:
+      r.preset === 'fast' || r.preset === 'balanced' || r.preset === 'thorough' ? r.preset : null,
+    quick: r.quick === 1,
     status: r.status as ProjectStatus,
     statusReason: (r.status_reason as string | null) ?? null,
     createdAt: r.created_at as number,

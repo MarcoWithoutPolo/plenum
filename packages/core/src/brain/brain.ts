@@ -44,6 +44,7 @@ import {
   type TaskShots,
 } from '../preview/shots.js';
 import { linkSignals, type LinkedSignal } from '../signals.js';
+import { taskRisk } from './risk.js';
 import {
   depsInstalled,
   depsPlan,
@@ -1343,10 +1344,36 @@ export class Brain {
 
   private async review(project: Project, task: Task, tests: string): Promise<RoundOutcome> {
     const goalCheck = this.goalCheck(project, task);
+    // Review by risk (1.1, Balanced): low-risk tasks go the Tests-only way, medium ones get a
+    // light review, high ones a full one. The goal check and a project without tests win, as for
+    // Tests only.
+    let effort: 'same' | 'light' | 'none' =
+      project.reviewEffort === 'risk' ? 'same' : project.reviewEffort;
+    if (project.reviewEffort === 'risk' && testCommandOf(project) && !goalCheck) {
+      const diff = await this.workspace.taskDiff(task.id);
+      const lines = changedLines(diff.stat);
+      const { risk, why } = taskRisk({
+        estimate: task.estimate ?? null,
+        lines,
+        files: await this.workspace.taskFiles(task.id),
+      });
+      if (risk === 'low') {
+        this.log('review', `Low risk (${why}): merged on its tests`, { task });
+        return this.merge(project, task, lines);
+      }
+      effort = risk === 'medium' ? 'light' : 'same';
+      this.log(
+        'review',
+        risk === 'medium'
+          ? `Medium risk (${why}): a light review`
+          : `High risk: ${why}, so a full review`,
+        { task },
+      );
+    }
     // Review effort: Tests only. A tested change merges without a reviewer, except the last
     // planned task (someone has to judge the whole result against the goal) and a project with
     // no test command (then the review is the only check there is).
-    if (project.reviewEffort === 'none') {
+    if (effort === 'none') {
       if (!testCommandOf(project)) {
         this.log('review', 'No test command, so a reviewer checks the diff anyway', { task });
       } else if (goalCheck) {
@@ -1367,8 +1394,7 @@ export class Brain {
     }
     const avoid = task.builtBy ? [task.builtBy] : [];
     let team = reviewTeam(project, task);
-    if (project.reviewEffort !== 'same')
-      team = await Promise.all(team.map((s) => this.lightSeat(s)));
+    if (effort !== 'same') team = await Promise.all(team.map((s) => this.lightSeat(s)));
     // Visual review: screenshots go to a reviewer that can see; others still review the code.
     let shots = project.visualReview ? this.reviewShots(project, task) : undefined;
     if (shots) {
