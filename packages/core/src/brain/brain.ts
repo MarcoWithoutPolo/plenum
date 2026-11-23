@@ -317,7 +317,34 @@ export class Brain {
       this.log('question', `Waiting for you: ${reason}`);
       return { kind: 'needs_you', reason };
     }
+    if (project.quick) return this.quickDone();
     return this.plan(project);
+  }
+
+  /**
+   * A quick task's queue is empty: its one task merged (its reviewer checked the goal, which
+   * usually finished the project already) or it failed. A quick project never plans; making it a
+   * full project (quick off) lets the planner take over.
+   */
+  private async quickDone(): Promise<RoundOutcome> {
+    const tasks = this.projects.listTasks(this.projectId);
+    const failed = tasks.find((t) => t.status === 'failed');
+    const gaps = this.gaps.length ? this.gaps : undefined;
+    if (failed || gaps || !tasks.some((t) => t.status === 'merged')) {
+      const reason = failed
+        ? `The quick task failed: ${failed.lastFailure?.summary ?? failed.title}. Make it a full project to let the planner take over.`
+        : gaps
+          ? `The reviewer says the goal isn't fully met: ${gaps.join('; ')}. Make it a full project to finish it.`
+          : 'The quick task has nothing to do. Make it a full project to let the planner take over.';
+      this.projects.setStatus(this.projectId, 'needs_you', reason);
+      this.log('plan', reason);
+      return { kind: 'needs_you', reason };
+    }
+    const blocker = await this.testsBlockDone(this.project(), tasks);
+    if (blocker) return blocker;
+    const reason = `Quick task done: ${tasks.find((t) => t.status === 'merged')!.title}`;
+    this.finish(reason);
+    return { kind: 'done', reason };
   }
 
   private openQuestions() {

@@ -650,6 +650,27 @@ export class BrainManager {
     return next;
   }
 
+  /**
+   * A quick task that turned out bigger (1.1): from now on the planner plans it like any project.
+   * Start it again to go on.
+   */
+  makeFullProject(projectId: string): Project {
+    const project = this.ctx.store.projects.get(projectId);
+    if (!project) throw new Error('No such project.');
+    if (!project.quick) return project;
+    const next = this.ctx.store.projects.update(projectId, { quick: false })!;
+    if (project.status === 'needs_you' || project.status === 'done')
+      this.ctx.store.projects.setStatus(projectId, 'idle');
+    this.notify(() =>
+      this.ctx.store.projects.log({
+        projectId,
+        kind: 'decision',
+        message: 'You made the quick task a full project: the planner takes over',
+      }),
+    );
+    return { ...next, status: this.ctx.store.projects.get(projectId)!.status };
+  }
+
   previewLogs(projectId: string, taskId?: string): string {
     return this.previews.get(previewKey(projectId, taskId))?.logs() ?? '';
   }

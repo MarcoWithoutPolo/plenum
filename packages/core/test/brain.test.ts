@@ -1,3 +1,4 @@
+import type { Preset } from '@plenum/shared';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -111,6 +112,8 @@ const DONE = '```json\n{"done": true, "reason": "sum.js works"}\n```';
 const APPROVE = '{"approve": true, "issues": [], "summary": "Looks right"}';
 
 interface Setup {
+  preset?: Preset;
+  quick?: boolean;
   claude?: ConstructorParameters<typeof FakeAdapter>[0];
   codex?: ConstructorParameters<typeof FakeAdapter>[0];
   /** A third AI on the team, for tests that need another reviewer. */
@@ -155,6 +158,8 @@ async function setup(opts: Setup = {}) {
     ...(opts.maxAttempts && { maxAttempts: opts.maxAttempts }),
     ...(opts.askPolicy && { askPolicy: opts.askPolicy }),
     ...(opts.retryStrategy && { retryStrategy: opts.retryStrategy }),
+    ...(opts.preset && { preset: opts.preset }),
+    ...(opts.quick && { quick: true }),
   });
   const brain = new Brain({ store, adapters, cwd: home }, project.id, {
     home,
@@ -1994,6 +1999,53 @@ describe('Faster loop (v0.9.1)', () => {
       expect(messages()).toContain('High risk: it changes dependencies, so a full review');
       // The dependency task and the last task (the goal check) were reviewed; the small one wasn't.
       expect(reviews()).toBe(2);
+    });
+  });
+
+  describe('Presets and quick tasks (1.1)', () => {
+    it('a preset fills the project settings and is remembered; a setting of your own makes it Custom', async () => {
+      const { project } = await setup({ preset: 'fast' });
+      expect(project).toMatchObject({
+        preset: 'fast',
+        reviewEffort: 'none',
+        visualReview: false,
+        askPolicy: 'decide',
+        maxParallel: 3,
+        maxAttempts: 2,
+      });
+      const custom = await setup({ preset: 'thorough', maxAttempts: 5 });
+      expect(custom.project).toMatchObject({ preset: null, reviewEffort: 'same', maxAttempts: 5 });
+    });
+
+    it('a quick task builds its one task and finishes without ever planning', async () => {
+      const { store, brain, project, claude } = await setup({
+        quick: true,
+        claude: {
+          reply: '{"approve": true, "issues": [], "summary": "sum.js is right", "goal_met": true}',
+        },
+      });
+      expect(store.projects.listTasks(project.id).map((t) => t.title)).toEqual([
+        'Ship a working sum function',
+      ]);
+      for (let i = 0; i < 6 && store.projects.get(project.id)?.status !== 'done'; i++)
+        await brain.round();
+      expect(store.projects.get(project.id)?.status).toBe('done');
+      expect(claude.requests.filter((r) => r.role === 'planner')).toHaveLength(0);
+      // Its reviewer checked the goal, as the last task of any project.
+      expect(claude.requests.filter((r) => r.role === 'reviewer')).toHaveLength(1);
+    });
+
+    it('a quick task that fails waits for you instead of planning', async () => {
+      const { store, brain, project, claude } = await setup({
+        quick: true,
+        maxAttempts: 1,
+        codex: { reply: 'I could not do it' },
+      });
+      for (let i = 0; i < 6 && store.projects.get(project.id)?.status !== 'needs_you'; i++)
+        await brain.round();
+      expect(store.projects.get(project.id)?.status).toBe('needs_you');
+      expect(store.projects.get(project.id)?.statusReason).toMatch(/Make it a full project/);
+      expect(claude.requests.filter((r) => r.role === 'planner')).toHaveLength(0);
     });
   });
 

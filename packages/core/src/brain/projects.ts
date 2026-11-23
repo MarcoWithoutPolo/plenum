@@ -8,7 +8,7 @@ import type {
   Routing,
   Seat,
 } from '@plenum/shared';
-import { preferred } from '@plenum/shared';
+import { matchesPreset, preferred, PRESETS, type Preset } from '@plenum/shared';
 import type { Store } from '../store/store.js';
 import { currentBranch, isRepo, repoRoot } from '../workspace/git.js';
 
@@ -45,6 +45,13 @@ export interface CreateProjectInput {
   designDirection?: string;
   draft?: boolean;
   github?: GitHubLink | null;
+  /**
+   * A preset (1.1): its settings fill whatever isn't given here, and the project remembers it.
+   * Settings given here as well make it Custom.
+   */
+  preset?: Preset;
+  /** A quick task (1.1): one task, the goal itself; the planner never runs. */
+  quick?: boolean;
 }
 
 /** Validate the repo and register a project. The repo's own checkout is left alone. */
@@ -68,7 +75,28 @@ export async function createProject(
     if (routing[role].length === 0)
       throw new Error(`No signed-in provider can be the ${role}. Run: plenum doctor`);
   }
-  return store.projects.create({
+  const preset = input.preset ? PRESETS[input.preset] : undefined;
+  const custom =
+    preset &&
+    !matchesPreset(input.preset!, {
+      reviewEffort: input.reviewEffort ?? preset.reviewEffort,
+      visualReview: input.visualReview ?? preset.visualReview,
+      askPolicy: input.askPolicy ?? preset.askPolicy,
+      maxParallel: input.maxParallel ?? preset.maxParallel,
+      maxAttempts: input.maxAttempts ?? preset.maxAttempts,
+      retryStrategy: input.retryStrategy ?? preset.retryStrategy,
+    });
+  const project = store.projects.create({
+    ...(preset && {
+      reviewEffort: preset.reviewEffort,
+      visualReview: preset.visualReview,
+      askPolicy: preset.askPolicy,
+      maxParallel: preset.maxParallel,
+      maxAttempts: preset.maxAttempts,
+      retryStrategy: preset.retryStrategy,
+    }),
+    preset: custom ? null : (input.preset ?? null),
+    ...(input.quick && { quick: true }),
     name: input.name?.trim() || basename(root),
     repoPath: root,
     goal: input.goal.trim(),
@@ -88,4 +116,18 @@ export async function createProject(
     ...(input.draft && { draft: true }),
     ...(input.github && { github: input.github }),
   });
+  // A quick task is the goal itself, queued at once: the brain builds queued work before it
+  // would ever plan, and a quick project never plans.
+  if (input.quick) store.projects.addTasks(project.id, [quickTask(project.goal)]);
+  return project;
+}
+
+/** A quick task's one task: a short title from the goal, and the goal as its spec. */
+export function quickTask(goal: string): { title: string; spec: string } {
+  const line = goal
+    .split('\n')[0]!
+    .trim()
+    .replace(/[.!]+$/, '');
+  const title = line.length > 70 ? `${line.slice(0, 67).replace(/\s+\S*$/, '')}…` : line;
+  return { title: title || 'Quick task', spec: goal };
 }
