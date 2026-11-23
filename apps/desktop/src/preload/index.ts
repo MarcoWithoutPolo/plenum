@@ -68,6 +68,7 @@ const api: PlenumApi = {
     applySteering: (messageId, indexes) => invoke(IPC.projectsApplySteering, messageId, indexes),
     dismissSteering: (messageId) => invoke(IPC.projectsDismissSteering, messageId),
     preview: (projectId, taskId) => invoke(IPC.projectsPreview, projectId, taskId),
+    makeFull: (projectId) => invoke(IPC.projectsMakeFull, projectId),
     allowPreview: (projectId, command, taskId) =>
       invoke(IPC.projectsAllowPreview, projectId, command, taskId),
     stopPreview: (projectId, taskId) => invoke(IPC.projectsStopPreview, projectId, taskId),

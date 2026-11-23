@@ -336,6 +336,9 @@ export function registerProjectIpc(
       ...(settings.permissions && { permissions: checkPermissions(settings.permissions) }),
       ...(settings.visualReview !== undefined && { visualReview: Boolean(settings.visualReview) }),
       ...(settings.reviewEffort && { reviewEffort: ReviewEffort.parse(settings.reviewEffort) }),
+      ...(settings.preset !== undefined && {
+        preset: settings.preset === null ? null : Preset.parse(settings.preset),
+      }),
       // The store keeps up to five, each starting with "/".
       ...(Array.isArray(settings.pages) && {
         pages: settings.pages
@@ -425,6 +428,9 @@ export function registerProjectIpc(
   const optId = (v: unknown) => (typeof v === 'string' && v ? id(v) : undefined);
   handle(IPC.projectsPreview, (projectId: string, taskId?: unknown) =>
     manager.preview(mustGet(projectId).id, { ...(optId(taskId) && { taskId: optId(taskId)! }) }),
+  );
+  handle(IPC.projectsMakeFull, (projectId: string) =>
+    manager.makeFullProject(mustGet(projectId).id),
   );
   handle(IPC.projectsAllowPreview, (projectId: string, command: unknown, taskId?: unknown) =>
     // Only what Plenum detects in that folder right now can be allowed (the manager checks),

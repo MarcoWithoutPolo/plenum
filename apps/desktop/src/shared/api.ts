@@ -237,6 +237,8 @@ export interface ProjectSettings {
   reviewEffort?: 'same' | 'light' | 'none' | 'risk';
   /** Web projects: the pages to screenshot, like "/" and "/settings" (up to 5). */
   pages?: string[];
+  /** 1.1: the preset these settings match, or null (Custom). */
+  preset?: Preset | null;
 }
 
 /** Per role: the reasons the brain would change the order (empty when it keeps yours). */
@@ -358,6 +360,8 @@ export interface PlenumApi {
     preview(projectId: string, taskId?: string): Promise<PreviewResult>;
     /** Allow the dev-server command a preview showed (that task's, with `taskId`). */
     allowPreview(projectId: string, command: string, taskId?: string): Promise<Project>;
+    /** A quick task that turned out bigger: the planner takes over (1.1). */
+    makeFull(projectId: string): Promise<Project>;
     stopPreview(projectId: string, taskId?: string): Promise<void>;
     previewLogs(projectId: string, taskId?: string): Promise<string>;
     snapshots(projectId: string, taskId: string): Promise<TaskSnapshots>;
@@ -539,6 +543,7 @@ export const IPC = {
   projectsDismissSteering: 'projects:dismiss-steering',
   projectsPreview: 'projects:preview',
   projectsAllowPreview: 'projects:allow-preview',
+  projectsMakeFull: 'projects:make-full',
   projectsStopPreview: 'projects:stop-preview',
   projectsPreviewLogs: 'projects:preview-logs',
   projectsSnapshots: 'projects:snapshots',

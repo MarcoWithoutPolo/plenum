@@ -1,3 +1,4 @@
+import { Preset } from '@plenum/shared';
 import type { BrainEvent, Project, Seat, Task } from '@plenum/shared';
 import {
   Brain,
@@ -29,6 +30,8 @@ export interface ProjectArgs {
   reviewer?: string;
   attempts?: string;
   parallel?: string;
+  preset?: string;
+  quick?: boolean;
   apply?: boolean;
   rounds?: string;
   use?: string;
@@ -36,8 +39,10 @@ export interface ProjectArgs {
 }
 
 const USAGE = `Usage:
-  plenum project new <repo> --goal "..." [--test "npm test"] [--done "..."] [--parallel 2]
+  plenum project new <repo> --goal "..." [--preset fast|balanced|thorough] [--quick]
+                       [--test "npm test"] [--done "..."] [--parallel 2] [--attempts 3]
                        [--planner claude:opus] [--builder codex@low,claude] [--reviewer claude]
+                       Without --preset, your defaults from Settings → New projects.
   plenum project list
   plenum project status <id>
   plenum project run <id> [--rounds N]     work until the goal is met (Ctrl+C stops)
@@ -90,7 +95,16 @@ async function create(engine: Engine, args: ProjectArgs): Promise<number> {
     console.error(USAGE);
     return 1;
   }
+  const defaults = engine.store.settings.get().projects;
+  const preset = Preset.safeParse(args.preset ?? defaults.preset);
+  if (!preset.success) {
+    console.error(`--preset is fast, balanced or thorough, not "${args.preset}".`);
+    return 1;
+  }
+  // Your own changes from Settings apply when the preset is your default one.
+  const custom = args.preset ? {} : defaults.custom;
   const routing = {
+    ...(!args.planner && !args.builder && !args.reviewer && defaults.team),
     ...(args.planner && { planner: seats(args.planner)! }),
     ...(args.builder && { builder: seats(args.builder)! }),
     ...(args.reviewer && { reviewer: seats(args.reviewer)! }),
@@ -101,8 +115,14 @@ async function create(engine: Engine, args: ProjectArgs): Promise<number> {
     ...(args.test && { testCommand: args.test }),
     ...(args.done && { doneWhen: args.done }),
     ...(Object.keys(routing).length && { routing }),
+    ...custom,
     ...(args.attempts && { maxAttempts: Number(args.attempts) }),
     ...(args.parallel && { maxParallel: Number(args.parallel) }),
+    ...(defaults.permissions && { permissions: defaults.permissions }),
+    preset: preset.data,
+    ...(args.quick && { quick: true }),
+    // A run started here can't show a questions step: they go to the inbox (project answer).
+    ...(!args.quick && { clarifyInRun: true }),
   });
   console.log(`${bold('Project created')} ${dim(shortId(project.id))}  ${project.name}`);
   printRouting(project);

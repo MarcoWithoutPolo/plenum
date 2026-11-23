@@ -18,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  PRESET_NAMES,
   taskProgress,
   type BrainEvent,
   type Project,
@@ -58,6 +59,7 @@ import { api } from '@/lib/api';
 import { QUESTION_KINDS, useProjects } from '@/lib/projects';
 import { errorText, providerName, useApp } from '@/lib/store';
 import { PreviewPane } from '@/components/Preview';
+import { REVIEW_EFFORTS } from '@/components/presets';
 import { StartCheckNote } from '@/components/StartCheck';
 import type { StartCheck } from '@plenum/core';
 import { TaskDrawer } from './TaskDrawer';
@@ -234,6 +236,7 @@ function Header({
 }) {
   const start = useProjects((s) => s.start);
   const stop = useProjects((s) => s.stop);
+  const load = useProjects((s) => s.load);
   const busy = useProjects((s) => s.busy[project.id] ?? false);
   const [expanded, setExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -404,6 +407,25 @@ function Header({
           {project.statusReason}
         </p>
       )}
+      {project.quick && !running && ['needs_you', 'done'].includes(project.status) && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <p className="text-[12.5px] text-muted">
+            A quick task never plans. Bigger than it looked? The planner can take over.
+          </p>
+          <Button
+            size="sm"
+            onClick={() =>
+              settle(
+                api()
+                  .projects.makeFull(project.id)
+                  .then(() => load(project.id)),
+              )
+            }
+          >
+            Make it a full project
+          </Button>
+        </div>
+      )}
       {!running && project.status !== 'draft' && <FinishedSync project={project} />}
 
       <button
@@ -422,6 +444,18 @@ function Header({
           <RoleLine label="Reviews" seats={project.routing.reviewer} />
         </div>
         <dl className="ml-auto grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px]">
+          <dt className="text-faint">Runs as</dt>
+          <dd>
+            {project.preset ? PRESET_NAMES[project.preset] : 'Custom'}
+            <span className="text-faint">
+              {' '}
+              · {REVIEW_EFFORTS.find(
+                (r) => r.value === project.reviewEffort,
+              )?.label.toLowerCase()}{' '}
+              reviews
+              {project.quick ? ' · quick task' : ''}
+            </span>
+          </dd>
           <dt className="text-faint">Repository</dt>
           <dd className="selectable truncate font-medium" title={project.repoPath}>
             {folderName(project.repoPath)}

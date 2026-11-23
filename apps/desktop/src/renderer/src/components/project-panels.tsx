@@ -13,6 +13,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { matchesPreset, Preset, PRESETS } from '@plenum/shared';
 import type {
   Approval,
   Permissions,
@@ -26,6 +27,7 @@ import type {
 import type { PullRequestStatus } from '@plenum/core';
 import type { LimitNotice, PermissionGaps, ProviderProblem } from '../../../shared/api';
 import { Dialog } from './Dialog';
+import { PresetPicker } from './presets';
 import { QuestionCard } from './QuestionCard';
 import { Button, GitHubMark, ProviderDot, Thinking } from './bits';
 import {
@@ -623,6 +625,25 @@ export function ProjectSettingsDialog({
   const badPage = pageList.find((p) => !p.startsWith('/'));
 
   const missing = (['planner', 'builder', 'reviewer'] as const).find((r) => !routing[r].length);
+  // 1.1: the preset these settings match now, if any.
+  const current = {
+    reviewEffort,
+    visualReview: visual,
+    askPolicy,
+    maxParallel: parallel,
+    maxAttempts: attempts,
+    retryStrategy: strategy,
+  };
+  const matched = Preset.options.find((p) => matchesPreset(p, current)) ?? null;
+  const usePreset = (p: Preset) => {
+    const v = PRESETS[p];
+    setReviewEffort(v.reviewEffort);
+    setVisual(v.visualReview);
+    setAskPolicy(v.askPolicy);
+    setParallel(v.maxParallel);
+    setAttempts(v.maxAttempts);
+    setStrategy(v.retryStrategy);
+  };
   const save = async () => {
     if (missing || !goal.trim() || badPage) return;
     setSaving(true);
@@ -639,6 +660,7 @@ export function ProjectSettingsDialog({
       askPolicy,
       permissions,
       reviewEffort,
+      preset: matched,
       ...(web && { visualReview: visual, pages: pageList.length ? pageList : ['/'] }),
     });
     setSaving(false);
@@ -665,7 +687,23 @@ export function ProjectSettingsDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-5">
+      <Field
+        label="Preset"
+        hintBelow
+        hint={
+          matched
+            ? 'Picking another changes the settings below; nothing changes until you save.'
+            : 'Custom: these settings match no preset. Pick one to use its settings.'
+        }
+      >
+        <PresetPicker
+          size="sm"
+          value={matched ?? project.preset ?? 'balanced'}
+          changed={!matched}
+          onChange={usePreset}
+        />
+      </Field>
+      <div className="mt-5 flex flex-col gap-5">
         <Field label="Goal">
           <textarea
             value={goal}
