@@ -117,6 +117,11 @@ export const Project = z.object({
   preset: z.enum(['fast', 'balanced', 'thorough']).nullable(),
   /** A quick task (1.1): one task, the goal itself, and no planner. */
   quick: z.boolean(),
+  /**
+   * The run starts with Clarify (1.1): questions go to the Inbox and the draft tasks are queued,
+   * instead of a questions step before Start.
+   */
+  clarifyPending: z.boolean(),
   status: ProjectStatus,
   statusReason: z.string().nullable(),
   createdAt: z.number(),

@@ -34,7 +34,7 @@ export interface PlannedTask {
 }
 
 /** The planner's size guess, if it gave a usable one. */
-function parseEstimate(v: unknown): TaskEstimate | undefined {
+export function parseEstimate(v: unknown): TaskEstimate | undefined {
   if (!isObj(v)) return undefined;
   const lines = typeof v.lines === 'number' ? v.lines : Number(v.lines);
   if (!Number.isFinite(lines) || lines < 0) return undefined;

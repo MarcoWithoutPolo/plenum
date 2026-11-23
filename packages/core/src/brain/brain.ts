@@ -45,6 +45,7 @@ import {
 } from '../preview/shots.js';
 import { linkSignals, type LinkedSignal } from '../signals.js';
 import { taskRisk } from './risk.js';
+import { clarify, type ClarifyResult } from './clarify.js';
 import {
   depsInstalled,
   depsPlan,
@@ -306,6 +307,8 @@ export class Brain {
     if (project.status === 'stopped' || project.status === 'paused') {
       return { kind: 'stopped', reason: project.statusReason ?? `Project is ${project.status}` };
     }
+    // 1.1: the run starts with Clarify instead of a questions step before Start.
+    if (project.clarifyPending) return this.clarifyRound(project);
     const task = this.projects.nextQueued(this.projectId);
     if (task) return this.work(project, task);
     // Planning past an open question would build on a guess; wait for the answer instead.
@@ -345,6 +348,103 @@ export class Brain {
     const reason = `Quick task done: ${tasks.find((t) => t.status === 'merged')!.title}`;
     this.finish(reason);
     return { kind: 'done', reason };
+  }
+
+  /**
+   * The first round of a project that started at once (1.1): Clarify reads the repository and
+   * the goal. Its draft tasks become the queue and its questions go to the Inbox (or are decided,
+   * as the project's "when agents need a decision" says); only the tasks that need an answer
+   * wait for it, the rest start building. If Clarify can't run, the planner plans as usual.
+   */
+  private async clarifyRound(project: Project): Promise<RoundOutcome> {
+    let found: ClarifyResult;
+    try {
+      found = await clarify(this.ctx, this.projectId, {
+        governor: this.governor,
+        ...(this.signal && { signal: this.signal }),
+      });
+    } catch (err) {
+      this.projects.update(this.projectId, { clarifyPending: false });
+      if (this.interrupted)
+        return { kind: 'stopped', reason: this.project().statusReason ?? 'Stopped' };
+      const why = err instanceof Error ? err.message.split('\n')[0]! : String(err);
+      this.log('plan', `${why}; the planner plans instead`);
+      return this.plan(this.project());
+    }
+    const seat = found.seat;
+    this.projects.update(this.projectId, {
+      clarifyPending: false,
+      ...(!project.doneWhen && found.doneWhen && { doneWhen: found.doneWhen }),
+      ...(!project.testCommand &&
+        !project.proposedTestCommand &&
+        found.testCommand && { proposedTestCommand: found.testCommand }),
+    });
+    if (!project.doneWhen && found.doneWhen)
+      this.log('plan', `Drafted "done when": ${found.doneWhen}`, { provider: seat.provider });
+    // Questions: to the Inbox, or settled now by the project's policy.
+    const waiting = new Map<string, string>();
+    for (const q of found.questions) {
+      const question = {
+        question: q.question,
+        ...(q.why && { why: q.why }),
+        options: q.options,
+        ...(q.recommended && { recommended: q.recommended }),
+      };
+      if (project.askPolicy === 'ask') {
+        const approval = this.projects.requestApproval({
+          projectId: this.projectId,
+          taskId: null,
+          kind: 'question',
+          summary: q.question.slice(0, 300),
+          payload: { ...question, stage: 'clarify', provider: seat.provider },
+        });
+        waiting.set(q.id, approval.id);
+        this.log('question', `${seatLabel(seat)} asks: ${q.question}`, {
+          provider: seat.provider,
+          data: { approvalId: approval.id, kind: 'question' },
+        });
+        continue;
+      }
+      const council =
+        project.askPolicy === 'council' ? await this.councilAnswer(project, question) : undefined;
+      const answer = council ?? q.recommended ?? q.options[0]!;
+      this.ctx.store.decisions.add({
+        projectId: this.projectId,
+        kind: 'assumption',
+        question: q.question,
+        answer,
+        source: council ? 'council' : 'clarify',
+        provider: seat.provider,
+        taskId: null,
+      });
+      this.log(
+        'decision',
+        `${council ? 'The council decided' : 'Assumed'}: ${q.question} → ${answer}`,
+        {
+          provider: seat.provider,
+        },
+      );
+    }
+    const added = found.tasks.length
+      ? this.projects.addTasks(
+          this.projectId,
+          found.tasks.map((t) => ({
+            title: t.title,
+            spec: t.spec,
+            ...(t.estimate && { estimate: t.estimate }),
+          })),
+        )
+      : [];
+    // A task that needs an answer waits for the first of its questions still open.
+    const tasks = added.map((task, i) => {
+      const need = found.tasks[i]!.needs?.find((id) => waiting.has(id));
+      return need
+        ? this.projects.updateTask(task.id, { status: 'blocked', blockedBy: waiting.get(need)! })!
+        : task;
+    });
+    if (tasks.length)
+      this.log('plan', `Planned ${counted(tasks.length, 'task')}`, { provider: seat.provider });
+    return tasks.length ? { kind: 'planned', tasks } : this.plan(this.project());
   }
 
   private openQuestions() {

@@ -18,16 +18,26 @@ function pendingQuestion(store: Store, approvalId: string) {
   return { approval, payload: approval.payload as QuestionPayload };
 }
 
-/** A blocked task waiting on this inbox item goes back to the queue with `feedback` added. */
+/**
+ * The blocked tasks waiting on this inbox item go back to the queue with `feedback` added: the
+ * one task that asked, or (a question from the start of a run, 1.1) every task that needs it.
+ */
 function release(store: Store, approval: Approval, feedback: string, grants?: Task['grants']) {
-  const task = approval.taskId ? store.projects.getTask(approval.taskId) : undefined;
-  if (!task || task.status !== 'blocked' || task.blockedBy !== approval.id) return undefined;
-  return store.projects.updateTask(task.id, {
-    status: 'queued',
-    blockedBy: null,
-    feedback: task.feedback ? `${feedback}\n\n${task.feedback}` : feedback,
-    ...(grants !== undefined && { grants }),
-  });
+  const waiting = approval.taskId
+    ? [store.projects.getTask(approval.taskId)]
+    : store.projects.listTasks(approval.projectId);
+  let first: Task | undefined;
+  for (const task of waiting) {
+    if (!task || task.status !== 'blocked' || task.blockedBy !== approval.id) continue;
+    const next = store.projects.updateTask(task.id, {
+      status: 'queued',
+      blockedBy: null,
+      feedback: task.feedback ? `${feedback}\n\n${task.feedback}` : feedback,
+      ...(grants !== undefined && { grants }),
+    });
+    first ??= next;
+  }
+  return first;
 }
 
 /** A project that stopped for you can go on once nothing is left waiting. */

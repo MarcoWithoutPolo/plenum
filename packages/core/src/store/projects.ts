@@ -64,6 +64,7 @@ export interface NewProject {
   draft?: boolean;
   preset?: Project['preset'];
   quick?: boolean;
+  clarifyPending?: boolean;
 }
 
 type ProjectPatch = Partial<
@@ -89,6 +90,7 @@ type ProjectPatch = Partial<
     | 'github'
     | 'preset'
     | 'quick'
+    | 'clarifyPending'
   >
 >;
 
@@ -147,6 +149,7 @@ export class ProjectStore {
       github: input.github ?? null,
       preset: input.preset ?? null,
       quick: input.quick ?? false,
+      clarifyPending: input.clarifyPending ?? false,
       status: input.draft ? 'draft' : 'idle',
       statusReason: null,
       createdAt: now,
@@ -157,8 +160,8 @@ export class ProjectStore {
         `INSERT INTO projects (id, name, repo_path, goal, done_when, test_command, base_branch,
            integration_branch, routing, max_attempts, retry_strategy, ask_policy, permissions,
            design_direction, github, status, max_parallel, adaptive_team, pages, visual_review,
-           review_effort, preset, quick, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           review_effort, preset, quick, clarify_pending, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         project.id,
@@ -184,6 +187,7 @@ export class ProjectStore {
         project.reviewEffort,
         project.preset,
         project.quick ? 1 : 0,
+        project.clarifyPending ? 1 : 0,
         now,
         now,
       );
@@ -227,7 +231,7 @@ export class ProjectStore {
            max_attempts = ?, retry_strategy = ?, ask_policy = ?, permissions = ?,
            design_direction = ?, proposed_test_command = ?, github = ?, max_parallel = ?,
            adaptive_team = ?, preview_command = ?, pages = ?, visual_review = ?, review_effort = ?,
-           preset = ?, quick = ?, updated_at = ? WHERE id = ?`,
+           preset = ?, quick = ?, clarify_pending = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         next.name,
@@ -250,6 +254,7 @@ export class ProjectStore {
         next.reviewEffort,
         next.preset,
         next.quick ? 1 : 0,
+        next.clarifyPending ? 1 : 0,
         next.updatedAt,
         id,
       );
@@ -602,6 +607,7 @@ function toProject(r: Row): Project {
     preset:
       r.preset === 'fast' || r.preset === 'balanced' || r.preset === 'thorough' ? r.preset : null,
     quick: r.quick === 1,
+    clarifyPending: r.clarify_pending === 1,
     status: r.status as ProjectStatus,
     statusReason: (r.status_reason as string | null) ?? null,
     createdAt: r.created_at as number,

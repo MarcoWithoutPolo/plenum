@@ -114,6 +114,7 @@ const APPROVE = '{"approve": true, "issues": [], "summary": "Looks right"}';
 interface Setup {
   preset?: Preset;
   quick?: boolean;
+  clarifyInRun?: boolean;
   claude?: ConstructorParameters<typeof FakeAdapter>[0];
   codex?: ConstructorParameters<typeof FakeAdapter>[0];
   /** A third AI on the team, for tests that need another reviewer. */
@@ -160,6 +161,7 @@ async function setup(opts: Setup = {}) {
     ...(opts.retryStrategy && { retryStrategy: opts.retryStrategy }),
     ...(opts.preset && { preset: opts.preset }),
     ...(opts.quick && { quick: true }),
+    ...(opts.clarifyInRun && { clarifyInRun: true }),
   });
   const brain = new Brain({ store, adapters, cwd: home }, project.id, {
     home,
@@ -1999,6 +2001,89 @@ describe('Faster loop (v0.9.1)', () => {
       expect(messages()).toContain('High risk: it changes dependencies, so a full review');
       // The dependency task and the last task (the goal check) were reviewed; the small one wasn't.
       expect(reviews()).toBe(2);
+    });
+  });
+
+  describe('Starting at once: Clarify inside the run (1.1)', () => {
+    const CLARIFY = JSON.stringify({
+      questions: [
+        {
+          id: 'q1',
+          question: 'Should sum round to integers?',
+          options: ['Yes', 'No'],
+          recommended: 'No',
+        },
+      ],
+      tasks: [
+        {
+          title: 'Add sum',
+          spec: 'Create sum.js exporting (a, b) => a + b.',
+          estimate: { files: ['sum.js'], lines: 5, risk: 'low' },
+          needs: [],
+        },
+        { title: 'Round results', spec: 'Round as decided.', needs: ['q1'] },
+      ],
+      test_command: null,
+      done_when: 'node check.js passes',
+    });
+    const reply = (req: RunRequest) =>
+      req.role === 'planner'
+        ? /Before any work starts/.test(req.prompt)
+          ? CLARIFY
+          : DONE
+        : APPROVE;
+
+    it('queues the draft tasks, files the question, and builds what doesn’t need the answer', async () => {
+      const { store, brain, project } = await setup({
+        clarifyInRun: true,
+        claude: { reply },
+        codex: {
+          reply: 'built',
+          act: (req) =>
+            /Round results/.test(req.prompt)
+              ? writeFileSync(join(req.cwd, 'ROUND.md'), 'no rounding\n')
+              : writeSum('a + b')(req),
+        },
+      });
+      await brain.round();
+      const after = store.projects.get(project.id)!;
+      expect(after.clarifyPending).toBe(false);
+      expect(after.doneWhen).toBe('node check.js passes');
+      const tasks = () => store.projects.listTasks(project.id);
+      expect(tasks().map((t) => [t.title, t.status])).toEqual([
+        ['Add sum', 'queued'],
+        ['Round results', 'blocked'],
+      ]);
+      expect(tasks()[0]!.estimate?.risk).toBe('low');
+      const [question] = store.projects.approvals(project.id, 'pending');
+      expect(question?.kind).toBe('question');
+      // The first task builds while the question waits.
+      for (let i = 0; i < 4 && tasks()[0]!.status !== 'merged'; i++) await brain.round();
+      expect(tasks()[0]!.status).toBe('merged');
+      expect((await brain.round()).kind).toBe('needs_you');
+      // Answering releases the task that needed it.
+      expect(answerQuestion(store, question!.id, 'No').ok).toBe(true);
+      expect(tasks()[1]!.status).toBe('queued');
+      for (let i = 0; i < 6 && store.projects.get(project.id)?.status !== 'done'; i++)
+        await brain.round();
+      expect(tasks().map((t) => t.status)).toEqual(['merged', 'merged']);
+    });
+
+    it('with "Decide and tell me", takes the recommended answer as an assumption and asks nothing', async () => {
+      const { store, brain, project } = await setup({
+        clarifyInRun: true,
+        askPolicy: 'decide',
+        claude: { reply },
+      });
+      await brain.round();
+      expect(store.projects.approvals(project.id, 'pending')).toHaveLength(0);
+      expect(
+        store.decisions.list(project.id).map((d) => [d.kind, d.question, d.answer, d.source]),
+      ).toEqual([['assumption', 'Should sum round to integers?', 'No', 'clarify']]);
+      expect(store.projects.listTasks(project.id).map((t) => t.status)).toEqual([
+        'queued',
+        'queued',
+      ]);
     });
   });
 

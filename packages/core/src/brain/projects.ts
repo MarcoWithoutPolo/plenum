@@ -52,6 +52,11 @@ export interface CreateProjectInput {
   preset?: Preset;
   /** A quick task (1.1): one task, the goal itself; the planner never runs. */
   quick?: boolean;
+  /**
+   * Start at once (1.1): the run begins with Clarify, its questions go to the Inbox and its draft
+   * tasks are queued, instead of a questions step before Start.
+   */
+  clarifyInRun?: boolean;
 }
 
 /** Validate the repo and register a project. The repo's own checkout is left alone. */
@@ -97,6 +102,7 @@ export async function createProject(
     }),
     preset: custom ? null : (input.preset ?? null),
     ...(input.quick && { quick: true }),
+    ...(input.clarifyInRun && !input.quick && { clarifyPending: true }),
     name: input.name?.trim() || basename(root),
     repoPath: root,
     goal: input.goal.trim(),

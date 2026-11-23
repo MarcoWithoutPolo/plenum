@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { Project, Seat } from '@plenum/shared';
+import type { Project, Seat, TaskEstimate } from '@plenum/shared';
 import { collect } from '../collect.js';
 import { recordUsage, type EngineContext } from '../chat/service.js';
 import { seatLabel } from '../chat/transcript.js';
 import { Governor } from '../governor/governor.js';
-import { extractJson } from './json.js';
+import { extractJson, parseEstimate } from './json.js';
 import { seatOptions } from '../seats.js';
 
 const run = promisify(execFile);
@@ -18,10 +18,20 @@ export interface ClarifyQuestion {
   recommended?: string;
 }
 
+export interface ClarifyTask {
+  title: string;
+  spec: string;
+  estimate?: TaskEstimate;
+  /** The questions (their ids) whose answers this task needs before it can be built. */
+  needs?: string[];
+}
+
 export interface ClarifyResult {
   questions: ClarifyQuestion[];
-  tasks: { title: string; spec: string }[];
+  tasks: ClarifyTask[];
   testCommand?: string;
+  /** Drafted from the goal when the project has none (1.1). */
+  doneWhen?: string;
   seat: Seat;
 }
 
@@ -53,10 +63,10 @@ Rules for questions:
 - Ask only questions whose answer changes what gets built. Never ask what the repository already answers.
 - At most 4 questions, each with 2 to 4 short options; "recommended" must be one of them.${answered.length ? '\n- The user already answered the questions above: return "questions": [] unless something new must be decided.' : ''}
 
-Rules for tasks: small, ordered, independently verifiable; each spec says what to change and how it's checked.${project.testCommand ? '' : '\nThere are no tests yet: make setting them up the first task and give the command in "test_command".'}
+Rules for tasks: small, ordered, independently verifiable; each spec says what to change and how it's checked. Estimate each honestly: the files it touches, the changed lines, and the risk (high: security, data loss, migrations, public APIs). In "needs", list the ids of the questions whose answers the task can't be built without ([] when it can start right away: work starts before the user answers).${project.testCommand ? '' : '\nThere are no tests yet: make setting them up the first task and give the command in "test_command".'}${project.doneWhen ? '' : '\nThe user gave no "done when": in "done_when", say in one sentence how anyone can check the goal is met.'}
 
 Reply with ONLY one JSON object:
-{"questions": [{"id": "q1", "question": "...", "why": "...", "options": ["...", "..."], "recommended": "..."}], "tasks": [{"title": "...", "spec": "..."}], "test_command": "npm test or null"}`;
+{"questions": [{"id": "q1", "question": "...", "why": "...", "options": ["...", "..."], "recommended": "..."}], "tasks": [{"title": "...", "spec": "...", "estimate": {"files": ["..."], "lines": 80, "risk": "low|medium|high"}, "needs": []}], "test_command": "npm test or null", "done_when": "... or null"}`;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -85,14 +95,30 @@ export function parseClarify(text: string): Omit<ClarifyResult, 'seat'> | undefi
     });
     if (questions.length === 4) break;
   }
+  const ids = new Set(questions.map((q) => q.id));
   const tasks = (Array.isArray(json.tasks) ? json.tasks : [])
     .filter(isObj)
-    .map((t) => ({ title: str(t.title).slice(0, 200), spec: str(t.spec) }))
+    .map((t): ClarifyTask => {
+      const estimate = parseEstimate(t.estimate);
+      const needs = (Array.isArray(t.needs) ? t.needs : []).map(str).filter((n) => ids.has(n));
+      return {
+        title: str(t.title).slice(0, 200),
+        spec: str(t.spec),
+        ...(estimate && { estimate }),
+        ...(needs.length && { needs }),
+      };
+    })
     .filter((t) => t.title && t.spec)
     .slice(0, 12);
   const test = str(json.test_command);
+  const done = str(json.done_when);
   if (!questions.length && !tasks.length) return undefined;
-  return { questions, tasks, ...(test && test !== 'null' && { testCommand: test }) };
+  return {
+    questions,
+    tasks,
+    ...(test && test !== 'null' && { testCommand: test }),
+    ...(done && done !== 'null' && { doneWhen: done.slice(0, 500) }),
+  };
 }
 
 /**
