@@ -10,6 +10,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Private test, scenario 7: close the app mid-run, reopen and resume; then kill it outright
 // mid-run, reopen and resume. Checks that no work is duplicated and counts stay honest.
@@ -154,6 +155,7 @@ test('scenario 7: close and kill mid-run, reopen, resume, nothing duplicated', a
         .fill(
           'A dependency-free Node.js module wordcount.js exporting count(text) that returns { words, lines, chars } (words split on whitespace, lines on \\n, chars as UTF-16 length), with tests runnable by `node --test` and a package.json whose test script is `node --test`.',
         );
+      await classicSetup(dialog);
       await dialog.getByRole('button', { name: 'Next' }).click();
       // Skip the questions if they're still loading; otherwise start with the recommended answers.
       await dialog

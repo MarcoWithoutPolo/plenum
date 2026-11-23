@@ -10,6 +10,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // The whole project flow in demo mode: wizard → clarify → run → answer a question → inspect a
 // task → change a decision → approve the merge.
@@ -102,10 +103,12 @@ test('creates a project in three steps, with the test command guessed', async ()
   await dialog.getByRole('button', { name: 'Next' }).click();
 
   // What: the goal is required; the test command was guessed from package.json.
+  await classicSetup(dialog);
   await expect(dialog.getByRole('textbox', { name: 'Test command' })).toHaveValue('npm test');
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Describe the goal');
   await dialog.getByRole('textbox', { name: 'Goal' }).fill('Add a greet() helper and document it.');
+  await classicSetup(dialog);
   await expect(dialog.getByText('Plans', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('radiogroup', { name: 'Permission level' })).toBeVisible();
   await page.screenshot({ path: join(shots, '4-new-project.png') });

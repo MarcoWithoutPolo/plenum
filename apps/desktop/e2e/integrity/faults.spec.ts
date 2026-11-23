@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { launch, type Running } from './kit';
+import { classicSetup } from '../wizard';
 
 /**
  * Every failure is shown (v1.0 Q2 rules 1–4, Q3 fault injection): each action's call to the
@@ -95,6 +96,7 @@ test('a project that fails to start says so, and Start works again (U11)', async
   await expect(wizard.getByLabel('Ready')).toBeVisible();
   await wizard.getByRole('button', { name: 'Next' }).click();
   await wizard.getByRole('textbox', { name: 'Goal' }).fill('Add a greet() helper.');
+  await classicSetup(wizard);
   await wizard.getByRole('button', { name: 'Next' }).click();
   // Save it without starting, then start it from the project page with start failing.
   await wizard.getByRole('button', { name: 'Save without starting' }).click({ timeout: 30_000 });

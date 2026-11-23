@@ -73,8 +73,10 @@
   ],
   "settings": [
     "button: Add quiet hours",
+    "button: Change",
     "button: Check now",
     "button: Copy",
+    "button: Customize",
     "button: Export logs…",
     "button: Report a problem…",
     "button: Save",
@@ -82,15 +84,23 @@
     "radio: #",
     "radio: # min",
     "radio: #%",
+    "radio: Allow",
     "radio: Always",
     "radio: Ask",
+    "radio: Ask each time",
+    "radio: Balanced",
+    "radio: Best for each job",
     "radio: Dark",
+    "radio: Fast",
     "radio: Follow system",
     "radio: Keep running",
     "radio: Light",
+    "radio: My own order",
+    "radio: Never",
     "radio: Off",
     "radio: Quit",
     "radio: System",
+    "radio: Thorough",
     "switch: Always show focus outlines",
     "switch: Announce progress to screen readers",
     "switch: Goal met",
@@ -100,6 +110,7 @@
     "switch: Out of usage",
     "switch: Pause everything",
     "switch: Paused after failures",
-    "switch: Ready to merge"
+    "switch: Ready to merge",
+    "switch: Suggest Quick task"
   ]
 }

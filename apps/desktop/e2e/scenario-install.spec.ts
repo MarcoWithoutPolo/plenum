@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Private test, scenario 5: a task that needs a package. The builder should ask to install it,
 // you approve in the app, Plenum runs the exact command itself, and the task carries on.
@@ -69,6 +70,7 @@ test('scenario 5: a task asks to install a package, you allow it, it carries on'
       .fill(
         'A one-page site (index.html + chime.js) with a big button that plays a short chime when clicked. The sound playback must use the `howler` npm package (it is not installed yet; it needs `npm install howler`). Keep the logic that decides which note to play in notes.js as a pure function, with tests runnable by `node --test`, and a package.json whose test script is `node --test`.',
       );
+    await classicSetup(dialog);
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog
       .getByRole('button', { name: 'Skip questions' })

@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Private test, scenario 2: Codex is at its workspace spend cap. Its work must move to the next
 // AI without using attempts, the project and Accounts must say Codex is out, and "Remove Codex
@@ -87,6 +88,7 @@ test('scenario 2: Codex at its cap hands off, says so, and can leave the team', 
       .fill(
         'Three small tasks, one each: (1) a package.json whose test script is `node --test` and a math.js exporting add(a, b) with a test; (2) subtract(a, b) in math.js with a test; (3) multiply(a, b) in math.js with a test.',
       );
+    await classicSetup(dialog);
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog
       .getByRole('button', { name: 'Skip questions' })

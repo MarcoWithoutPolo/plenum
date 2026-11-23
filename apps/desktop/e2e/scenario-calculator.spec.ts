@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Private test, scenario 1: a new calculator project from an empty folder, Ask me on, on your
 // real accounts and your real Plenum data. Spends real usage: PLENUM_SCENARIO=1 only.
@@ -68,6 +69,7 @@ test('scenario 1: calculator from an empty folder, Ask me on', async () => {
       .fill(
         'A calculator website in plain HTML, CSS and JavaScript (no build step, no dependencies): basic operations with correct operator precedence, decimals, clear and backspace, full keyboard support, and a playful, game-like animation on every button press. Open index.html to use it. Logic lives in calc.js with tests runnable by `node --test`.',
       );
+    await classicSetup(dialog);
     await expect(dialog.getByRole('radio', { name: 'Ask me' })).toHaveAttribute(
       'aria-checked',
       'true',

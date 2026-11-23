@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Failure recovery in demo mode: Codex's builds crash, so both tasks fail on it; the
 // project explains whose problem it is, and "Retry all with Claude" gets the work merged.
@@ -45,6 +46,7 @@ test('a provider that keeps failing is called out, and Retry all hands the work 
     await dialog
       .getByRole('textbox', { name: 'Goal' })
       .fill('Add a greet() helper and document it.');
+    await classicSetup(dialog);
     await dialog
       .getByRole('radiogroup', { name: 'Attempts per task' })
       .getByRole('radio', { name: '1', exact: true })
@@ -122,6 +124,7 @@ test('review issues are a checklist; an unticked one becomes a decision', async 
     await expect(dialog.getByLabel('Ready')).toBeVisible();
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('textbox', { name: 'Goal' }).fill('Add a greet() helper.');
+    await classicSetup(dialog);
     await dialog
       .getByRole('radiogroup', { name: 'Attempts per task' })
       .getByRole('radio', { name: '1', exact: true })

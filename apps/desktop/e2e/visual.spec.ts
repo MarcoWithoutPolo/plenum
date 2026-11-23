@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // A web project in demo mode: the builder writes a page, Plenum screenshots it, a reviewer
 // that can see sends it back once ("the count sits at the left"), and the fix merges. Along the
@@ -58,6 +59,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('textbox', { name: 'Goal' }).fill('A counter page.');
+      await classicSetup(dialog);
       await dialog
         .getByRole('radiogroup', { name: 'Attempts per task' })
         .getByRole('radio', { name: '1', exact: true })

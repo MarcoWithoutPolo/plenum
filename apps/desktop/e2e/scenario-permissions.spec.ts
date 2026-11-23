@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Private test, scenario 4: a project with a build step starts at permission level 2 (edit
 // files only), then switches to level 3 (edit and run the project's checks) mid-run in
@@ -112,6 +113,7 @@ test('scenario 4: level 2, then 3 mid-run; checks run only at 3', async () => {
       .fill(
         'Three separate changes, one task each: (1) add src/farewell.js exporting farewell(name) that returns "Goodbye, <name>!", with a test; (2) add src/shout.js exporting shout(text) that upper-cases text and adds "!", with a test; (3) add a README.md that explains `npm test` and `npm run build` and lists every function in dist/bundle.js. `npm run build` must keep working after every change.',
       );
+    await classicSetup(dialog);
     await expect(
       dialog
         .getByRole('radiogroup', { name: 'Permission level' })

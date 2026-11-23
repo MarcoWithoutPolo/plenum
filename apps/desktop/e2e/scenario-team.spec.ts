@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Private test, scenario 3: a three-AI team (Claude plans; Codex then Antigravity build;
 // Antigravity then Claude review) on your real accounts and Plenum data. Spends real usage:
@@ -69,6 +70,7 @@ test('scenario 3: a three-AI team builds and cross-reviews', async () => {
       .fill(
         'A tiny dependency-free Node.js module slugify.js exporting slugify(text, { maxLength }) that lowercases, strips accents, turns every run of non-alphanumerics into one dash, trims dashes, and cuts at maxLength without leaving a trailing dash. Tests with `node --test` in test/, a package.json whose test script runs them, and a README with usage examples.',
       );
+    await classicSetup(dialog);
     await expect(dialog.getByRole('radio', { name: 'Ask me' })).toHaveAttribute(
       'aria-checked',
       'true',

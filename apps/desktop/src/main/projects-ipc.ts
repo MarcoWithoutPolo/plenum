@@ -13,6 +13,7 @@ import {
   counted,
   taskProgress,
   type Project,
+  Preset,
   ReviewEffort,
 } from '@plenum/shared';
 import {
@@ -273,6 +274,11 @@ export function registerProjectIpc(
         ...(input.permissions && { permissions: checkPermissions(input.permissions) }),
         ...(input.designDirection && { designDirection: text(input.designDirection, 2000) }),
         ...(input.draft && { draft: true }),
+        ...(input.preset && { preset: Preset.parse(input.preset) }),
+        ...(input.reviewEffort && { reviewEffort: ReviewEffort.parse(input.reviewEffort) }),
+        ...(input.visualReview !== undefined && { visualReview: Boolean(input.visualReview) }),
+        ...(input.quick && { quick: true }),
+        ...(input.clarifyInRun && { clarifyInRun: true }),
       }),
     );
     // A clone of a GitHub repository knows where it came from.

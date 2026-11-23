@@ -18,9 +18,15 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_PERMISSIONS,
+  matchesPreset,
+  PRESETS,
+  withChanges,
   type AskPolicy,
   type Permissions,
+  type Preset,
+  type PresetSettings,
   type RetryStrategy,
+  type ReviewEffort,
   type Routing,
 } from '@plenum/shared';
 import type { ClarifyResult, FolderState, GhIssue, GhRepo, GitHubStatus } from '@plenum/core';
@@ -34,7 +40,6 @@ import {
   GapNotes,
   PermissionPicker,
   ROLES,
-  STRATEGIES,
   Segmented,
   TeamEditor,
   defaultRouting,
@@ -42,9 +47,10 @@ import {
   textareaClass,
   TestCommandField,
 } from '@/components/form';
+import { PresetDetails, PresetPicker } from '@/components/presets';
 import { api } from '@/lib/api';
 import { useProjects } from '@/lib/projects';
-import { errorText, readyProviders, useApp } from '@/lib/store';
+import { errorText, providerName, readyProviders, useApp } from '@/lib/store';
 import { mustOpen, settle } from '@/lib/settle';
 import { EXAMPLES } from '@/lib/examples';
 
@@ -65,14 +71,43 @@ interface Answer {
 
 const STEPS: { key: Step; label: string }[] = [
   { key: 'where', label: 'Where' },
-  { key: 'what', label: 'What' },
+  { key: 'what', label: 'Goal' },
   { key: 'clarify', label: 'Clarify' },
 ];
 
+/** A goal that reads like one focused change: short, one line, starting with a verb like "fix". */
+export function looksQuick(goal: string): boolean {
+  const text = goal.trim();
+  if (!text || text.includes('\n')) return false;
+  if (text.split(/\s+/).length > 25) return false;
+  return /^(fix|add|rename|update|remove|delete|change|bump|replace|move|correct|tweak|adjust|document|upgrade)\b/i.test(
+    text,
+  );
+}
+
+/** "Claude plans and reviews, Codex builds": who leads each job. */
+function teamSummary(routing: Routing): string {
+  const jobs = new Map<string, string[]>();
+  for (const [role, verb] of [
+    ['planner', 'plans'],
+    ['builder', 'builds'],
+    ['reviewer', 'reviews'],
+  ] as const) {
+    const who = routing[role][0]?.provider;
+    if (who) jobs.set(who, [...(jobs.get(who) ?? []), verb]);
+  }
+  if (!jobs.size) return 'No team yet';
+  return [...jobs]
+    .map(([who, verbs]) => `${providerName(who as never)} ${verbs.join(' and ')}`)
+    .join(', ');
+}
+
 /**
- * New project in three steps. Where: a folder, a new folder, or a GitHub clone, with git set
- * up on the spot. What: goal, team and rules. Clarify: one planner pass asks what only you
- * can decide and drafts the plan. Closing by accident keeps everything until you finish.
+ * New project (1.1): Where (a folder, a new folder, or a GitHub clone, with git set up on the
+ * spot), then the goal with one summary line of how it runs, and Start. Your defaults come from
+ * Settings → New projects; Customize changes them for this project. Thorough keeps a Clarify
+ * step before Start; the others start at once and their questions go to the Inbox. Closing by
+ * accident keeps everything until you finish.
  */
 export function NewProjectWizard({
   open,
@@ -108,7 +143,6 @@ export function NewProjectWizard({
   // What
   const [goal, setGoal] = useState('');
   const [design, setDesign] = useState('');
-  const [showDesign, setShowDesign] = useState(false);
   const [test, setTest] = useState('');
   const [doneWhen, setDoneWhen] = useState('');
   const [routing, setRouting] = useState<Routing>({ planner: [], builder: [], reviewer: [] });
@@ -119,6 +153,55 @@ export function NewProjectWizard({
   const [strategy, setStrategy] = useState<RetryStrategy>('escalate');
   const [permissions, setPermissions] = useState<Permissions>(DEFAULT_PERMISSIONS);
   const [gaps, setGaps] = useState<PermissionGaps>({});
+  // 1.1: the preset and its settings (attempts, parallel, ask policy and retries above).
+  const [preset, setPreset] = useState<Preset>('balanced');
+  const [reviewEffort, setReviewEffort] = useState<ReviewEffort>(PRESETS.balanced.reviewEffort);
+  const [visualReview, setVisualReview] = useState(true);
+  const [customize, setCustomize] = useState(false);
+  const [suggestQuick, setSuggestQuick] = useState(true);
+  /** Your choice for Quick task; null follows the suggestion. */
+  const [quickChoice, setQuickChoice] = useState<boolean | null>(null);
+  const values: PresetSettings = {
+    reviewEffort,
+    visualReview,
+    askPolicy,
+    maxParallel: parallel,
+    maxAttempts: attempts,
+    retryStrategy: strategy,
+    clarifyFirst: PRESETS[preset].clarifyFirst,
+  };
+  const changed = !matchesPreset(preset, values);
+  const suggestedQuick = suggestQuick && looksQuick(goal);
+  const quick = quickChoice ?? suggestedQuick;
+  /** Thorough asks its questions here before Start; the others start at once. */
+  const clarifyFirst = PRESETS[preset].clarifyFirst && !quick;
+  const applyPreset = (p: Preset, custom: Partial<PresetSettings> = {}) => {
+    const v = withChanges(p, custom);
+    setPreset(p);
+    setReviewEffort(v.reviewEffort);
+    setVisualReview(v.visualReview);
+    setAskPolicy(v.askPolicy);
+    setParallel(v.maxParallel);
+    setAttempts(v.maxAttempts);
+    setStrategy(v.retryStrategy);
+  };
+  const setValue = <K extends keyof PresetSettings>(key: K, value: PresetSettings[K]) => {
+    const v = value as never;
+    if (key === 'reviewEffort') setReviewEffort(v);
+    else if (key === 'visualReview') setVisualReview(v);
+    else if (key === 'askPolicy') setAskPolicy(v);
+    else if (key === 'maxParallel') setParallel(v);
+    else if (key === 'maxAttempts') setAttempts(v);
+    else if (key === 'retryStrategy') setStrategy(v);
+  };
+  /** Your defaults from Settings → New projects. */
+  const loadDefaults = async () => {
+    const { projects } = await api().settings.get();
+    applyPreset(projects.preset, projects.custom);
+    setRouting(projects.team ?? defaultRouting(ready));
+    setPermissions(projects.permissions ?? DEFAULT_PERMISSIONS);
+    setSuggestQuick(projects.suggestQuick);
+  };
 
   // Clarify
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -144,15 +227,11 @@ export function NewProjectWizard({
     setIssues([]);
     setGoal('');
     setDesign('');
-    setShowDesign(false);
     setTest('');
     setDoneWhen('');
-    setAttempts(3);
-    setParallel(2);
     setAdaptive(true);
-    setAskPolicy('ask');
-    setStrategy('escalate');
-    setPermissions(DEFAULT_PERMISSIONS);
+    setCustomize(false);
+    setQuickChoice(null);
     setProjectId(null);
     setClarify(null);
     setClarifyError(null);
@@ -161,14 +240,16 @@ export function NewProjectWizard({
     setUseTest(true);
     setSkipped(false);
     setRouting(defaultRouting(ready));
+    settle(loadDefaults());
   };
 
   useEffect(() => {
     if (!open) return;
     if (!parent) settle(api().projects.defaultFolder().then(setParent));
-    // A fresh wizard gets the current team; one closed by accident keeps its choices.
+    // A fresh wizard gets your defaults; one closed by accident keeps its choices.
     if (routing.planner.length + routing.builder.length + routing.reviewer.length === 0) {
       setRouting(defaultRouting(ready));
+      settle(loadDefaults());
     }
   }, [open]);
 
@@ -278,6 +359,7 @@ export function NewProjectWizard({
 
   const nextFromWhat = async () => {
     setTouched(true);
+    if (missingRole || noBuilder) setCustomize(true);
     if (!readyFolder || !goal.trim() || missingRole || noBuilder) return;
     setTouched(false);
     setBusy('save');
@@ -297,6 +379,9 @@ export function NewProjectWizard({
           askPolicy,
           retryStrategy: strategy,
           permissions,
+          reviewEffort,
+          visualReview,
+          preset: changed ? null : preset,
           draft: true,
           ...(issue &&
             repo && {
@@ -324,10 +409,59 @@ export function NewProjectWizard({
           askPolicy,
           retryStrategy: strategy,
           permissions,
+          reviewEffort,
+          visualReview,
         });
       }
       setStep('clarify');
       settle(runClarify(id));
+    } catch (err) {
+      toast('error', errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Start at once (1.1): the questions come inside the run, in the Inbox. */
+  const startNow = async () => {
+    setTouched(true);
+    if (missingRole || noBuilder) setCustomize(true);
+    if (!readyFolder || !goal.trim() || missingRole || noBuilder) return;
+    setTouched(false);
+    setBusy('start');
+    try {
+      const project = await api().projects.create({
+        repoPath: readyFolder.root,
+        goal: goal.trim(),
+        ...(doneWhen.trim() && { doneWhen: doneWhen.trim() }),
+        ...(test.trim() && { testCommand: test.trim() }),
+        ...(design.trim() && { designDirection: design.trim() }),
+        routing,
+        maxAttempts: attempts,
+        maxParallel: parallel,
+        adaptiveTeam: adaptive,
+        askPolicy,
+        retryStrategy: strategy,
+        permissions,
+        reviewEffort,
+        visualReview,
+        preset: changed ? null : preset,
+        ...(quick ? { quick: true } : { clarifyInRun: true }),
+        ...(issue &&
+          repo && {
+            github: {
+              repo,
+              prBranch: null,
+              prUrl: null,
+              prState: null,
+              issue: { number: issue.number, title: issue.title, url: issue.url },
+            },
+          }),
+      });
+      await Promise.all([refresh(), load(project.id)]);
+      settle(startProject(project.id));
+      reset();
+      onClose(project.id);
     } catch (err) {
       toast('error', errorText(err));
     } finally {
@@ -422,7 +556,8 @@ export function NewProjectWizard({
     }
   };
 
-  const index = STEPS.findIndex((s) => s.key === step);
+  const steps = clarifyFirst || step === 'clarify' ? STEPS : STEPS.slice(0, 2);
+  const index = steps.findIndex((s) => s.key === step);
   const footer =
     step === 'where' ? (
       <>
@@ -447,9 +582,15 @@ export function NewProjectWizard({
           Back
         </Button>
         <span className="mr-auto" />
-        <Button variant="primary" onClick={() => settle(nextFromWhat())} disabled={busy !== null}>
-          {busy === 'save' ? 'Saving…' : 'Next'}
-        </Button>
+        {clarifyFirst ? (
+          <Button variant="primary" onClick={() => settle(nextFromWhat())} disabled={busy !== null}>
+            {busy === 'save' ? 'Saving…' : 'Next'}
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={() => settle(startNow())} disabled={busy !== null}>
+            {busy === 'start' ? 'Starting…' : 'Start'}
+          </Button>
+        )}
       </>
     ) : (
       <>
@@ -476,7 +617,7 @@ export function NewProjectWizard({
       footer={footer}
     >
       <ol aria-label="Steps" className="mb-5 flex items-center gap-2">
-        {STEPS.map((s, i) => (
+        {steps.map((s, i) => (
           <li key={s.key} className="flex items-center gap-2">
             {i > 0 && <span className="h-px w-6 bg-line-strong" aria-hidden />}
             <span
@@ -686,7 +827,6 @@ export function NewProjectWizard({
                       setGoal(x.goal);
                       setDoneWhen(x.doneWhen);
                       setDesign(x.design ?? '');
-                      setShowDesign(Boolean(x.design));
                     }}
                     className={`inline-flex h-7.5 items-center rounded-full border px-2.5 text-[12.5px] ${
                       goal === x.goal
@@ -715,133 +855,122 @@ export function NewProjectWizard({
             />
           </Field>
 
-          <div>
+          {(suggestedQuick || quickChoice !== null) && (
+            <label className="-mt-2 flex cursor-pointer items-start gap-2.5 rounded-xl border border-line px-3.5 py-2.5">
+              <input
+                type="checkbox"
+                checked={quick}
+                onChange={(e) => setQuickChoice(e.target.checked)}
+                className="mt-0.5 size-4 accent-[var(--accent)]"
+              />
+              <span>
+                <span className="block text-[13px] font-medium">Quick task</span>
+                <span className="block text-[12px] text-faint">
+                  One focused change: built, tested and reviewed as one task, with no planning. If
+                  it turns out bigger, you can make it a full project.
+                </span>
+              </span>
+            </label>
+          )}
+
+          <div
+            role="group"
+            aria-label="How it runs"
+            className="flex flex-col gap-2.5 rounded-xl border border-line bg-sunken/40 px-3.5 py-3"
+          >
+            <PresetPicker
+              size="sm"
+              value={preset}
+              changed={changed}
+              onChange={(p) => applyPreset(p)}
+            />
+            <p className="text-[12.5px] text-muted">
+              {teamSummary(routing)} · {ASK_POLICIES.find((a) => a.value === askPolicy)?.label}
+              {quick ? ' · one task, no planning' : ''}
+            </p>
             <button
               type="button"
-              aria-expanded={showDesign}
-              onClick={() => setShowDesign((v) => !v)}
-              className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-muted hover:text-ink"
+              aria-expanded={customize}
+              onClick={() => setCustomize((v) => !v)}
+              className="inline-flex w-fit items-center gap-1 text-[12.5px] font-semibold text-muted hover:text-ink"
             >
               <ChevronDown
-                className={`size-3.5 transition ${showDesign ? '' : '-rotate-90'}`}
+                className={`size-3.5 transition ${customize ? '' : '-rotate-90'}`}
                 aria-hidden
               />
-              Design direction <span className="font-normal text-faint">Optional</span>
+              Customize
+              <span className="font-normal text-faint">
+                team, permissions, tests, reviews and more
+              </span>
             </button>
-            {showDesign && (
-              <input
-                value={design}
-                onChange={(e) => setDesign(e.target.value)}
-                placeholder="playful, neon, arcade"
-                aria-label="Design direction"
-                className={`${inputClass} mt-1.5`}
-              />
-            )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <TestCommandField
-              value={test}
-              onChange={setTest}
-              {...(folder?.kind === 'ready' && { folder: folder.root })}
-              {...(folder?.kind === 'ready' &&
-                folder.suggestedTestSource &&
-                test === folder.suggestedTest && { source: folder.suggestedTestSource })}
-            />
-            <Field
-              label="Done when"
-              optional
-              hintBelow
-              hint="How the planner knows the goal is met."
-            >
-              <input
-                value={doneWhen}
-                onChange={(e) => setDoneWhen(e.target.value)}
-                placeholder="All tests pass and the README documents it"
-                aria-label="Done when"
-                className={inputClass}
-              />
-            </Field>
-          </div>
-
-          <Field
-            label="Team"
-            hint="Who does each job, in order. If one is out of usage, the next takes over."
-            error={
-              touched && missingRole
-                ? `Pick at least one AI that ${missingRole.label.toLowerCase()}`
-                : undefined
-            }
-          >
-            <TeamEditor routing={routing} onChange={setRouting} gaps={gaps} />
-            <GapNotes routing={routing} gaps={gaps} />
-            <AdaptiveTeam routing={routing} value={adaptive} onChange={setAdaptive} />
-          </Field>
-
-          <Field label="Permissions" hint="What builders may do. Planners and reviewers only read.">
-            <PermissionPicker
-              value={permissions}
-              onChange={setPermissions}
-              projectName={projectName}
-              onGaps={setGaps}
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="When agents need a decision">
-              <Segmented
-                size="sm"
-                label="When agents need a decision"
-                value={askPolicy}
-                onChange={setAskPolicy}
-                options={ASK_POLICIES.map((p) => ({ value: p.value, label: p.label }))}
-              />
-              <p className="mt-1.5 text-[11.5px] text-faint">
-                {ASK_POLICIES.find((p) => p.value === askPolicy)?.hint}
-              </p>
-            </Field>
-            <div className="flex flex-col gap-4">
-              <Field
-                label="Parallel tasks"
-                hintBelow
-                hint="Independent tasks build at once, each AI within its lane cap. Merges stay one at a time and are re-tested."
-              >
-                <Segmented
-                  size="sm"
-                  label="Parallel tasks"
-                  value={parallel}
-                  onChange={setParallel}
-                  options={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))}
+          {customize && (
+            <div className="@container flex flex-col gap-5">
+              <Field label="Design direction" optional>
+                <input
+                  value={design}
+                  onChange={(e) => setDesign(e.target.value)}
+                  placeholder="playful, neon, arcade"
+                  aria-label="Design direction"
+                  className={inputClass}
                 />
               </Field>
+
+              <div className="grid grid-cols-2 gap-4">
+                <TestCommandField
+                  value={test}
+                  onChange={setTest}
+                  {...(folder?.kind === 'ready' && { folder: folder.root })}
+                  {...(folder?.kind === 'ready' &&
+                    folder.suggestedTestSource &&
+                    test === folder.suggestedTest && { source: folder.suggestedTestSource })}
+                />
+                <Field
+                  label="Done when"
+                  optional
+                  hintBelow
+                  hint="How the planner knows the goal is met. Left empty, the planner drafts it."
+                >
+                  <input
+                    value={doneWhen}
+                    onChange={(e) => setDoneWhen(e.target.value)}
+                    placeholder="All tests pass and the README documents it"
+                    aria-label="Done when"
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
               <Field
-                label="Attempts per task"
-                hintBelow
-                hint="3 = first try + 2 retries. Usage limits don't use one up."
+                label="Team"
+                hint="Who does each job, in order. If one is out of usage, the next takes over."
+                error={
+                  touched && missingRole
+                    ? `Pick at least one AI that ${missingRole.label.toLowerCase()}`
+                    : undefined
+                }
               >
-                <Segmented
-                  size="sm"
-                  label="Attempts per task"
-                  value={attempts}
-                  onChange={setAttempts}
-                  options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))}
+                <TeamEditor routing={routing} onChange={setRouting} gaps={gaps} />
+                <GapNotes routing={routing} gaps={gaps} />
+                <AdaptiveTeam routing={routing} value={adaptive} onChange={setAdaptive} />
+              </Field>
+
+              <Field
+                label="Permissions"
+                hint="What builders may do. Planners and reviewers only read."
+              >
+                <PermissionPicker
+                  value={permissions}
+                  onChange={setPermissions}
+                  projectName={projectName}
+                  onGaps={setGaps}
                 />
               </Field>
-              <Field
-                label="Retries"
-                hintBelow
-                hint={STRATEGIES.find((s) => s.value === strategy)?.hint}
-              >
-                <Segmented
-                  size="sm"
-                  label="Retry strategy"
-                  value={strategy}
-                  onChange={setStrategy}
-                  options={STRATEGIES.map((s) => ({ value: s.value, label: s.label }))}
-                />
-              </Field>
+
+              <PresetDetails values={values} onChange={setValue} />
             </div>
-          </div>
+          )}
         </section>
       )}
 

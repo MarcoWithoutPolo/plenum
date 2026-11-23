@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // A project with its own dev server: the preview asks once before running `npm run dev`, then
 // loads it; allowed once, it opens straight away next time (a changed command asks again:
@@ -77,6 +78,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('textbox', { name: 'Goal' }).fill('A small shop page.');
+      await classicSetup(dialog);
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('button', { name: 'Start', exact: true }).click();
       await page.getByRole('button', { name: 'Stop', exact: true }).click();

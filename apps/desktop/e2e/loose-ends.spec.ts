@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // v0.7 loose ends, in demo mode: a task can be stopped and skipped mid-build from the board,
 // and turning Pause everything off in Settings resumes a waiting project within seconds.
@@ -42,6 +43,7 @@ test('stop and skip a building task; Pause everything off resumes at once', asyn
     await expect(dialog.getByLabel('Ready')).toBeVisible();
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('textbox', { name: 'Goal' }).fill('Add a greet() helper.');
+    await classicSetup(dialog);
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Start', exact: true }).click();
 

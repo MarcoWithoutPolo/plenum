@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // The start-up check in demo mode: Codex starts at its usage limit, so pressing Resume first
 // says what that changes (Claude builds, so Antigravity reviews, far slower), with Resume anyway,
@@ -56,6 +57,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('textbox', { name: 'Goal' }).fill('Add a greet() helper.');
+      await classicSetup(dialog);
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('button', { name: 'Start', exact: true }).click();
       // Stop it right away, so the header's own button runs the check.

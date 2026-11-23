@@ -183,6 +183,7 @@ function registerSettings(engine: Engine, brains: BrainManager): void {
     const council = section(patch?.council);
     const background = section(patch?.background);
     const firstRun = section(patch?.firstRun);
+    const projects = section(patch?.projects);
     const next = engine.store.settings.update({
       ...(notifications && { notifications }),
       ...(limits && { limits }),
@@ -192,6 +193,7 @@ function registerSettings(engine: Engine, brains: BrainManager): void {
       ...(council && { council }),
       ...(background && { background }),
       ...(firstRun && { firstRun }),
+      ...(projects && { projects }),
     } as SettingsPatch);
     if (appearance) applyAppearance(next.appearance);
     if (background) applyBackground(next.background);

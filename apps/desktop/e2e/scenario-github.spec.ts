@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Private test, scenario 6: GitHub end to end on a PRIVATE scratch repo, with your OK.
 // Publish a seed project (approved in the app) → open an issue → clone it in the wizard and
@@ -164,6 +165,7 @@ test('scenario 6: publish, issue, clone, pull request, CI', async () => {
     await dialog
       .getByRole('textbox', { name: 'Goal' })
       .fill('Seed repository for the GitHub test.');
+    await classicSetup(dialog);
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog
       .getByRole('button', { name: 'Skip questions' })

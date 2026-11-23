@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Screenshots of each screen and popover in light and dark mode, for design review.
 // Run with PLENUM_SHOTS=1; images land in e2e/screenshots/gallery.
@@ -101,6 +102,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await dialog
         .getByRole('textbox', { name: 'Goal' })
         .fill('Add a greet() helper and document how to use it.');
+      await classicSetup(dialog);
       await shot('new-project-what');
       await dialog.getByRole('button', { name: 'Next' }).click();
       await expect(dialog.getByText('What should greet() say?')).toBeVisible({ timeout: 20_000 });
@@ -211,6 +213,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await dialog
         .getByRole('textbox', { name: 'Goal' })
         .fill('Add a greet() helper and document how to use it.');
+      await classicSetup(dialog);
       await dialog
         .getByRole('radiogroup', { name: 'Attempts per task' })
         .getByRole('radio', { name: '1', exact: true })
@@ -275,6 +278,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await dialog
         .getByRole('textbox', { name: 'Goal' })
         .fill('Add a greet() helper and document it.');
+      await classicSetup(dialog);
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('button', { name: 'Start', exact: true }).click();
       const card = page.getByRole('region', { name: 'Needs you' });
@@ -333,6 +337,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await dialog
         .getByRole('textbox', { name: 'Goal' })
         .fill('Add a greet() helper and document it.');
+      await classicSetup(dialog);
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('button', { name: 'Start', exact: true }).click();
       const banner = page.getByRole('region', { name: 'Codex is out of usage' });
@@ -410,6 +415,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await dialog
         .getByRole('textbox', { name: 'Goal' })
         .fill('Add a greet() helper and document how to use it.');
+      await classicSetup(dialog);
       await dialog.getByRole('button', { name: 'Next' }).click();
       await expect(dialog.getByText('What should greet() say?')).toBeVisible({ timeout: 20_000 });
       await dialog.getByRole('button', { name: 'Start', exact: true }).click();

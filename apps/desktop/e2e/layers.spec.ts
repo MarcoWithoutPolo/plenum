@@ -11,6 +11,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // v1.0 Q1: typing is never interrupted (U4, the "auto-tab" bug), every menu is fully on screen
 // and scrolls to its end at every window size (U1, U2, U27), and Escape closes only the top
@@ -141,6 +142,7 @@ test('typing in the New project wizard is never interrupted', async () => {
   await dialog.getByRole('button', { name: 'Choose a folder' }).click();
   await expect(dialog.getByLabel('Ready')).toBeVisible();
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await classicSetup(dialog);
   const goal = dialog.getByRole('textbox', { name: 'Goal' });
   await goal.click();
   // Real keystrokes, one by one: each re-renders the wizard.
@@ -222,6 +224,7 @@ test('a menu stays attached to its button while the dialog behind it scrolls (U2
   }
   const next = dialog.getByRole('button', { name: 'Next' });
   if (await dialog.getByRole('textbox', { name: 'Goal' }).isHidden()) await next.click();
+  await classicSetup(dialog);
   const trigger = dialog.locator('[aria-haspopup="dialog"]:visible').first();
   await trigger.scrollIntoViewIfNeeded();
   await trigger.click();

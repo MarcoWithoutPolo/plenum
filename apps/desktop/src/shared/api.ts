@@ -24,9 +24,11 @@ import type {
   FailureKind,
   GitHubLink,
   Permissions,
+  Preset,
   Project,
   ProjectDecision,
   RetryStrategy,
+  ReviewEffort,
   Routing,
   Task,
   Message,
@@ -203,6 +205,14 @@ export interface NewProjectInput {
   /** Saved as a draft for the clarify step. */
   draft?: boolean;
   github?: GitHubLink;
+  /** 1.1: the preset its settings came from (null when you changed some: Custom). */
+  preset?: Preset | null;
+  reviewEffort?: ReviewEffort;
+  visualReview?: boolean;
+  /** One task, the goal itself; no planner. */
+  quick?: boolean;
+  /** Start at once: Clarify runs inside the run, questions go to the Inbox. */
+  clarifyInRun?: boolean;
 }
 
 /** What can change on an existing project. Applies from the next step. */

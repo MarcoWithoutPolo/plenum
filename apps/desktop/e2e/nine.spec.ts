@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
+import { classicSetup } from './wizard';
 
 // Every v0.9 AI signed in (PLENUM_DEMO_TEAM=9): the picker, the team editor and Accounts with
 // seven providers, in light and dark. Screenshots land in e2e/screenshots/nine.
@@ -105,6 +106,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await wizard.getByRole('button', { name: 'Choose a folder' }).click();
       await expect(wizard.getByLabel('Ready')).toBeVisible();
       await wizard.getByRole('button', { name: 'Next' }).click();
+      await classicSetup(wizard);
       await expect(wizard.getByRole('button', { name: /^\+\d more$/ }).first()).toBeVisible();
       await wizard
         .getByRole('button', { name: /^\+\d more$/ })
