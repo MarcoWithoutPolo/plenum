@@ -11,6 +11,7 @@ import type {
 } from '@plenum/shared';
 import { PROVIDERS } from '@plenum/shared';
 import { Button, ProviderDot } from '@/components/bits';
+import { NewProjectDefaults } from '@/components/NewProjectDefaults';
 import { Segmented, Switch, inputClass } from '@/components/form';
 import { api } from '@/lib/api';
 import type { AboutInfo, SettingsPatch, UpdateState } from '../../../shared/api';
@@ -229,6 +230,19 @@ export function SettingsScreen() {
               onChange={(on) => settle(setLimits({ pauseAll: on }))}
             />
           </label>
+
+          <Section
+            id="new-projects"
+            title="New projects"
+            hint="What every new project starts with. You can still change any of it per project, and changing it here never changes a project that already exists."
+          >
+            <NewProjectDefaults
+              settings={settings?.projects}
+              onSave={(patch) =>
+                save((s) => ({ ...s, projects: { ...s.projects, ...patch } }), { projects: patch })
+              }
+            />
+          </Section>
 
           <Section
             id="limits"

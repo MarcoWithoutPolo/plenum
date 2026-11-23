@@ -80,3 +80,15 @@ export function matchesPreset(
 ): boolean {
   return KEYS.every((k) => PRESETS[preset][k] === settings[k]);
 }
+
+/** A preset with your own changes on top (Settings → New projects, or Customize). */
+export function withChanges(
+  preset: Preset,
+  custom: Partial<PresetSettings> = {},
+): PresetSettings & { changed: (keyof PresetSettings)[] } {
+  const base = PRESETS[preset];
+  const changed = (Object.keys(custom) as (keyof PresetSettings)[]).filter(
+    (k) => custom[k] !== undefined && custom[k] !== base[k],
+  );
+  return { ...base, ...custom, changed };
+}

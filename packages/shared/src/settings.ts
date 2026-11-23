@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CliValue } from './chat.js';
+import { AskPolicy, Permissions, RetryStrategy, ReviewEffort, Routing } from './project.js';
 import { ProviderId } from './providers.js';
 
 /** Which desktop notifications to show. All on by default. */
@@ -121,6 +122,33 @@ export const FirstRunSettings = z.object({
 });
 export type FirstRunSettings = z.infer<typeof FirstRunSettings>;
 
+/**
+ * 1.1: what every new project starts with (Settings → New projects). A project copies these when
+ * it's made, so changing them never touches a project that already exists.
+ */
+export const NewProjectSettings = z.object({
+  preset: z.enum(['fast', 'balanced', 'thorough']).default('balanced'),
+  /** Your own changes on top of the preset; empty means the preset as it is. */
+  custom: z
+    .object({
+      reviewEffort: ReviewEffort.optional(),
+      visualReview: z.boolean().optional(),
+      askPolicy: AskPolicy.optional(),
+      maxParallel: z.number().int().min(1).max(4).optional(),
+      maxAttempts: z.number().int().min(1).max(5).optional(),
+      retryStrategy: RetryStrategy.optional(),
+    })
+    .default({}),
+  /** null: the best AI for each job, from measured results. Otherwise your own order. */
+  team: Routing.nullable().default(null),
+  permissions: Permissions.optional(),
+  /** Where new folders are made; null means Documents/Plenum Projects. */
+  folder: z.string().nullable().default(null),
+  /** Offer Quick task for short goals that read like one change. */
+  suggestQuick: z.boolean().default(true),
+});
+export type NewProjectSettings = z.infer<typeof NewProjectSettings>;
+
 /** App-wide settings, stored in the settings table. Unknown or missing keys get defaults. */
 export const AppSettings = z.object({
   notifications: NotificationSettings.prefault({}),
@@ -131,5 +159,6 @@ export const AppSettings = z.object({
   council: CouncilSettings.prefault({}),
   background: BackgroundSettings.prefault({}),
   firstRun: FirstRunSettings.prefault({}),
+  projects: NewProjectSettings.prefault({}),
 });
 export type AppSettings = z.infer<typeof AppSettings>;

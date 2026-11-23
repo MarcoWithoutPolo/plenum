@@ -233,9 +233,11 @@ export function registerProjectIpc(
   handle(IPC.projectsSetUpGit, (path: string, confirmLarge?: boolean) =>
     setUpGit(text(path, 4096), { confirmLarge: confirmLarge === true }),
   );
-  handle(IPC.projectsDefaultFolder, () => projectsFolder());
+  // Settings → New projects can name another folder (1.1).
+  const newProjectsFolder = () => engine.store.settings.get().projects.folder ?? projectsFolder();
+  handle(IPC.projectsDefaultFolder, () => newProjectsFolder());
   handle(IPC.projectsCreateFolder, (name: string, parent?: string) => {
-    const where = parent ? resolve(text(parent, 4096)) : projectsFolder();
+    const where = parent ? resolve(text(parent, 4096)) : newProjectsFolder();
     mkdirSync(where, { recursive: true });
     return createProjectFolder(where, text(name, 200));
   });
