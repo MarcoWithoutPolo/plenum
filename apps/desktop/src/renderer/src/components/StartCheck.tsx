@@ -17,8 +17,11 @@ export function StartCheckNote({
   onStart,
   onEditTeam,
   onClose,
+  estimate,
 }: {
   check: StartCheck;
+  /** 1.4: "About 20–35 min for the tasks left", when there's enough history for one. */
+  estimate?: string | null;
   /** The start button's own word: Start, Resume or Keep improving. */
   label: string;
   busy: boolean;
@@ -44,6 +47,7 @@ export function StartCheckNote({
             </li>
           ))}
         </ul>
+        {estimate && <p className="mt-1 text-[12.5px] text-muted">{estimate} (an estimate)</p>}
         <div className="mt-3 flex flex-wrap gap-1.5">
           <Button size="sm" variant="primary" disabled={busy} onClick={() => settle(onStart())}>
             <Play className="size-3 fill-current" aria-hidden /> {label} anyway

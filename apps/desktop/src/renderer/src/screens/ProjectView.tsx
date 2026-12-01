@@ -144,7 +144,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
             onSettings={() => setSettings(true)}
             onPreview={detail.preview ? () => setPreview((v) => v !== true) : undefined}
             previewing={preview === true}
-            onReport={() => setReport((v) => !v)}
+            onReport={() => setReport(!showReport)}
             reporting={showReport}
           />
           {showReport && (
@@ -448,6 +448,10 @@ function Header({
             onSettings();
           }}
           onClose={() => setCheck(null)}
+          estimate={
+            estimate &&
+            `About ${durationText(estimate.low)}–${durationText(estimate.high)} for the tasks left`
+          }
         />
       )}
       {project.statusReason && !['running', 'needs_you', 'idle'].includes(project.status) && (
@@ -482,7 +486,7 @@ function Header({
           </Button>
         </div>
       )}
-      {waiting && estimate && (
+      {waiting && estimate && !check && (
         <p className="mt-1 text-[12.5px] text-muted">
           About {durationText(estimate.low)}–{durationText(estimate.high)} for the tasks left
           <span className="text-faint">
