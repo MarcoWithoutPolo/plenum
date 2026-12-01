@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.3.0 (2026-12-01)
+
+**Conversations.** Chats and councils take files, and everything you've asked is one search away.
+
+- **Attach files and images** to a chat or a council question: the paperclip, drag and drop, or paste. Text and
+  code go into the prompt; images go to the AIs that can see them (through their CLI's own image option), and an AI
+  that can't is told an image was attached. Files stay in Plenum's data folder; Plenum uploads nothing itself.
+- **Ctrl+K:** jump to any screen or recent conversation, and search every chat, council, project, task and
+  decision by its words (Ctrl+F opens it too).
+- **Export as Markdown:** a chat, a council, or a whole project (its goal, what it's made for, decisions and
+  tasks).
+- **Agreement:** under a council's merged answer, the points the AIs agreed on and the ones they didn't.
+- **Ask one member again:** re-run a single AI's answer in a council, and the merged answer is redone with it.
+
+## 1.2.0 (2026-12-01)
+
+**Made for.** Each web project knows what it's built for, and what's out of scope.
+
+- **Made for:** the screens (computer, tablet, phone) and themes (light, dark) a web project is for. Plenum reads
+  them from the code (a viewport tag means phones, dark styles mean dark; pages without a viewport tag are
+  computer-only), or the planner suggests them from the goal; otherwise computer and phone, light. Change them in
+  the project's settings; adding one offers its task ("Add a dark mode", "Make it work on phones").
+- **Screenshots and checks follow it:** only the targeted sizes (tablet added) and themes are shot and checked,
+  and tap sizes only on phones and tablets. An office dashboard is never checked on a phone.
+- **A logic-only change takes no screenshots:** when a task changed no markup, styles, components, templates or
+  assets, the screenshots are skipped.
+- **Out of scope:** a short list ("No login", "English only") every AI sees; reviewers never ask for anything on it.
+- **Start like your last project:** copies its targets, out-of-scope list, design direction and decisions.
+- A shorter README.
+
 ## 1.1.0 (2026-12-01)
 
 **Simpler.** A new project is a folder, a goal and **Start**.
