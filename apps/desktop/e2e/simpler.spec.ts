@@ -140,6 +140,11 @@ test('Made for and Out of scope (1.2): chosen in settings, shown on the page, wi
     .getByRole('button', { name: /plenum-e2e-repo/ })
     .first()
     .click();
+  // Let that run end first: the engine settles what the project is made for from the code (no
+  // viewport tag: computer only), and the offer below is about what you add to that.
+  await expect(
+    page.getByRole('button', { name: /^(Start|Resume|Keep improving)$/ }).first(),
+  ).toBeVisible({ timeout: 120_000 });
   await page.getByRole('button', { name: 'Project actions' }).click();
   await page.getByRole('button', { name: 'Team and settings…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Project settings' });
@@ -152,7 +157,7 @@ test('Made for and Out of scope (1.2): chosen in settings, shown on the page, wi
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText('No login · English only')).toBeVisible();
-  await expect(page.getByText('Computer and phone · light and dark')).toBeVisible();
+  await expect(page.getByText('Computer · light and dark')).toBeVisible();
   await expect(
     page.getByText(/Added a task for the new targets: Add a dark mode/).first(),
   ).toBeVisible();
