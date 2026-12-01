@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.0 (2026-12-01)
+
+**Relay.** Work carries on from one AI to the next when one runs out, and an outside checker goes over the result.
+
+- **Relay is the new default.** A relay is a conversation in a folder: say what you want done, and one AI works on it
+  on its own branch (`plenum/relay-…`), with your tests after every turn. Your branch is untouched until you
+  **Apply** (merge, or a pull request).
+- **Handovers:** when the AI runs out of usage mid-work, the next in your order carries on from the same files, with a
+  brief of everything so far: your messages, its checklist, the files changed, the steps it was cut off in, and
+  "check what the last step did first". It stays with the AI that took over; when that one runs out, the work goes
+  back to your first choice if it can work again (a setting).
+- **The bar under the message box:** who works now and the relay order, the checker, tests, permissions. A switch you
+  make is noted in the thread.
+- **The outside checker:** when the work is done (or on Check now), an AI from another company sweeps the whole change
+  and leaves notes: must fix, should fix, small. Tick the ones to send (must-fix are ticked), edit any, send them
+  to the AI or dismiss them. Nothing is sent without you.
+- **Rewind** to any step: the branch and the thread go back with it.
+- **Lanes** is the pipeline as before (planner, parallel tasks, a review per task), now under **New with lanes**. A
+  builder that runs out keeps its work so far, and the next builder continues it instead of starting over.
+- `plenum relay new | send | check | show | list` in the terminal. Exports include a relay's thread.
+- Existing projects open as before, as lanes projects.
+
 ## 1.4.0 (2026-12-01)
 
 **Reports.** What a project did, what it used, and how long the next one should take.

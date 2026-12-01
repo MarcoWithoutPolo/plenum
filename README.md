@@ -25,9 +25,10 @@
 
 ## What it does
 
-Give Plenum a folder and a goal, and press **Start**. It splits the goal into tasks. For each one, an AI builds it in its own git worktree, your tests run, and a **different** AI reviews the change. Good work lands on a separate branch; nothing reaches your branch or GitHub until you approve it.
+Give Plenum a folder and say what you want done, like a chat. One AI works on it on its own branch, and your tests run after every turn. **When it runs out of usage, the next AI carries on from exactly where it stopped**, with everything so far. When the work is done, an AI from another company checks the whole change and gives you notes: send them back, or don't. Nothing reaches your branch until you apply it.
 
-- **Projects** run on their own for hours, build independent tasks in parallel, and carry on when an AI runs out of usage by handing its work to the next one.
+- **Relay** is the default: one conversation, any number of AIs, rewind to any step.
+- **Lanes** for big goals: a planner splits the work, tasks build in parallel, and a different AI reviews each one.
 - **Council:** ask every AI at once and get one merged answer that shows where they agree and where they don't.
 - **Chat** with any of them, switching models mid-conversation. Attach files and images to either.
 - **Ctrl+K** finds any chat, council, project, task or decision. Each chat, council and project exports as Markdown.
@@ -38,23 +39,23 @@ Give Plenum a folder and a goal, and press **Start**. It splits the goal into ta
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/new-project-goal-dark.png" /><img alt="New project: a goal, the Balanced preset and Start" src="docs/images/new-project-goal-light.png" /></picture><br />**A folder, a goal, Start.** Your defaults decide how it runs. Questions land in your Inbox while other work goes on.                   | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/council-dark.png" /><img alt="Council: three answers and a merged answer with citations" src="docs/images/council-light.png" /></picture><br />**A council of models.** One question, every AI, one merged answer with citations.                                          |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/visual-failure-dark.png" /><img alt="A reviewer's visual issue on the screenshot it saw" src="docs/images/visual-failure-light.png" /></picture><br />**It looks at the result.** Web projects are screenshotted and checked for contrast, tap sizes and errors, on the screens they're made for. | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/usage-limit-dark.png" /><img alt="A banner saying Codex is out of usage and its work goes to Claude" src="docs/images/usage-limit-light.png" /></picture><br />**Limits are not failures.** When an AI hits its cap, its work moves to the next AI, and the app tells you. |
 
-## How a project runs
+## How a relay runs
 
 ```mermaid
 flowchart LR
-  G([Goal]) --> P[Plan]
-  P --> B[Build<br/>in parallel]
-  B --> T[Your tests]
-  T -->|fail| B
-  T -->|pass| R[Review by a<br/>different AI]
-  R -->|changes| B
-  R -->|approve| M[(plenum/integration)]
-  M -->|goal met| A{{You approve}}
-  A --> Y[Your branch<br/>or a pull request]
-  B -. question .-> I[[Inbox]]
+  Y([You ask]) --> W[An AI works on<br/>its own branch]
+  W -->|runs out| N[The next AI<br/>carries on]
+  N --> W
+  W --> T[Your tests]
+  T --> C[Outside checker:<br/>notes for you]
+  C -->|notes you send| W
+  C --> A{{You apply}}
+  A --> B[Your branch<br/>or a pull request]
 ```
 
-Pick how it runs in Settings → New projects, or per project:
+Under the message box you choose who works and in what order, the checker (an AI from another company by default, or off), whether tests run, and the permissions. Switch AIs any time; the next one starts from a brief of the work so far. Every turn is a checkpoint you can rewind to. `plenum relay new ./my-repo "..."` does the same from a terminal.
+
+**With lanes**, pick how it runs in Settings → New projects, or per project:
 
 |                | **Fast**                   | **Balanced** (default)                          | **Thorough**                  |
 | -------------- | -------------------------- | ----------------------------------------------- | ----------------------------- |
@@ -90,7 +91,7 @@ Every preset keeps the same safety net: the last task is checked against the who
 
    Two or more from different companies unlock councils, independent reviews and backup when one runs out.
 
-3. **New project → a folder, a goal, Start.**
+3. **New relay → a folder, what you want done, Start.**
 
 Plenum updates itself (quietly, installed on restart, never mid-build) and keeps your data in `~/.plenum`, backed up before any upgrade changes it. It can keep working with the window closed, from the system tray, and it's an MCP server too: Claude Code can ask a council or queue a task (Settings → About has the line to add it).
 
@@ -112,7 +113,7 @@ npm install
 npm run desktop                  # the app, with hot reload (PLENUM_DEMO=1 for the free offline demo)
 npm run check                    # lint, format, types, unit tests
 npm run e2e                      # drive the real app with Playwright
-npm run plenum -- project new ./my-repo --goal "..." --preset balanced   # the CLI
+npm run plenum -- relay new ./my-repo "Add a dark mode"   # the CLI (or: project new … for lanes)
 ```
 
 `packages/core` is the engine, `apps/desktop` the Electron app, `apps/cli` the `plenum` command. See [CONTRIBUTING.md](CONTRIBUTING.md).
