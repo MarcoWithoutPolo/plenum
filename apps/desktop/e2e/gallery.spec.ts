@@ -102,6 +102,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await dialog
         .getByRole('textbox', { name: 'Goal' })
         .fill('Add a greet() helper and document how to use it.');
+      // 1.1: the goal step as it opens, with your defaults (Balanced) in one line.
+      await dialog.getByRole('checkbox', { name: /Quick task/ }).uncheck();
+      await shot('new-project-goal');
       await classicSetup(dialog);
       await shot('new-project-what');
       await dialog.getByRole('button', { name: 'Next' }).click();

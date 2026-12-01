@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-12-01)
 
 **Simpler.** A new project is a folder, a goal and **Start**.
 
