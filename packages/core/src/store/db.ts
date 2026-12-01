@@ -345,7 +345,8 @@ export function openDatabase(path = databasePath()): DatabaseSync {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new (sqlite().DatabaseSync)(path);
   // The wait first: switching to WAL needs a moment's lock another process may hold (E11).
-  db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  // 15 s: several processes opening an old database at once each wait through every step.
+  db.exec('PRAGMA busy_timeout = 15000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   if (path !== ':memory:') backupBeforeMigrating(db, path);
   migrate(db);
   return db;
