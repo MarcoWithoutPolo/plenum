@@ -55,7 +55,10 @@ const preset = (scope: Locator, name: string) =>
     .getByRole('radio', { name: new RegExp(`^${name}`) });
 
 async function openNewProject(): Promise<Locator> {
-  await page.getByRole('button', { name: /^Projects/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Projects/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'New project' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'New project' });
   // A dialog closed by accident reopens where it was; a new one starts at Where.
