@@ -86,6 +86,71 @@ export type Targets = z.infer<typeof Targets>;
 export const ReviewEffort = z.enum(['same', 'light', 'none', 'risk']);
 export type ReviewEffort = z.infer<typeof ReviewEffort>;
 
+/** One line of a relay's checklist, kept by the AI doing the work (1.5). */
+export const RelayStep = z.object({ text: z.string(), done: z.boolean() });
+export type RelayStep = z.infer<typeof RelayStep>;
+
+/**
+ * How a relay runs (1.5): one AI works in the relay's branch; when it runs out, the next in
+ * `order` takes over from where it stopped.
+ */
+export const RelayOptions = z.object({
+  /** Who may do the work, in order of preference. */
+  order: z.array(Seat),
+  /** Who has the work now; null before the first message. */
+  current: Seat.nullable(),
+  /** The outside checker: off (null), the best AI from another company ('auto'), or a seat. */
+  checker: z.union([z.literal('auto'), Seat]).nullable(),
+  /** Run the test command after every turn that changed something. */
+  tests: z.boolean(),
+  /** When the current AI runs out, go back to the first in `order` if it can work again. */
+  goBack: z.boolean(),
+  /** The checklist, as the AI last reported it. */
+  progress: z.array(RelayStep),
+  /**
+   * The current AI's own CLI session, resumed on its next turn. Cleared on every handover,
+   * switch and rewind: a session that missed someone else's work must never be resumed.
+   */
+  session: z.string().nullable(),
+});
+export type RelayOptions = z.infer<typeof RelayOptions>;
+
+/** A note from the checker (1.5): sent to the AI doing the work only if you choose to. */
+export const RelayNote = z.object({
+  id: z.string(),
+  severity: z.enum(['must', 'should', 'small']),
+  /** "src/menu.css:40", a page, or empty. */
+  where: z.string(),
+  text: z.string(),
+  fix: z.string(),
+  state: z.enum(['open', 'sent', 'dismissed']),
+});
+export type RelayNote = z.infer<typeof RelayNote>;
+
+/**
+ * One entry in a relay's thread (1.5): your messages, the AI's answers, a handover from one AI to
+ * the next, a checker sweep, a test run, or an error.
+ */
+export const RelayMessage = z.object({
+  id: z.number(),
+  projectId: z.string(),
+  kind: z.enum(['you', 'ai', 'handover', 'checker', 'tests', 'error']),
+  provider: ProviderId.nullable(),
+  model: z.string().nullable(),
+  text: z.string(),
+  /**
+   * ai: { files, steps }; handover: { from, to, reason, brief }; checker: { notes, verdict };
+   * tests: { ok, output }.
+   */
+  data: z.unknown().nullable(),
+  /** The commit the relay's branch was at after this entry (Rewind goes back to it). */
+  checkpoint: z.string().nullable(),
+  /** Undone by a rewind to an earlier entry: shown faded, never sent to an AI again. */
+  rewound: z.boolean(),
+  at: z.number(),
+});
+export type RelayMessage = z.infer<typeof RelayMessage>;
+
 export const Project = z.object({
   id: z.string(),
   name: z.string(),
@@ -137,6 +202,13 @@ export const Project = z.object({
   targets: Targets.nullable(),
   /** 1.2: what nobody should build ("No login"); every agent sees it. */
   outOfScope: z.array(z.string()),
+  /**
+   * 1.5: 'relay' (one AI at a time in a conversation, carried on by the next when one runs out)
+   * or 'lanes' (the planner, parallel tasks and a review per task; every project from before 1.5).
+   */
+  mode: z.enum(['relay', 'lanes']),
+  /** 1.5: how the relay runs; null for lanes projects. */
+  relay: RelayOptions.nullable(),
   status: ProjectStatus,
   statusReason: z.string().nullable(),
   createdAt: z.number(),

@@ -21,6 +21,7 @@ import {
   type TaskStatus,
   IN_FLIGHT,
   Targets,
+  RelayOptions,
 } from '@plenum/shared';
 import { transaction } from './db.js';
 import { newId } from './ids.js';
@@ -68,6 +69,8 @@ export interface NewProject {
   clarifyPending?: boolean;
   targets?: Targets | null;
   outOfScope?: string[];
+  mode?: Project['mode'];
+  relay?: RelayOptions | null;
 }
 
 type ProjectPatch = Partial<
@@ -96,6 +99,7 @@ type ProjectPatch = Partial<
     | 'clarifyPending'
     | 'targets'
     | 'outOfScope'
+    | 'relay'
   >
 >;
 
@@ -157,6 +161,8 @@ export class ProjectStore {
       clarifyPending: input.clarifyPending ?? false,
       targets: input.targets ?? null,
       outOfScope: cleanScope(input.outOfScope ?? []),
+      mode: input.mode ?? 'lanes',
+      relay: input.relay ?? null,
       status: input.draft ? 'draft' : 'idle',
       statusReason: null,
       createdAt: now,
@@ -167,9 +173,9 @@ export class ProjectStore {
         `INSERT INTO projects (id, name, repo_path, goal, done_when, test_command, base_branch,
            integration_branch, routing, max_attempts, retry_strategy, ask_policy, permissions,
            design_direction, github, status, max_parallel, adaptive_team, pages, visual_review,
-           review_effort, preset, quick, clarify_pending, targets, out_of_scope, created_at,
-           updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           review_effort, preset, quick, clarify_pending, targets, out_of_scope, mode, relay,
+           created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         project.id,
@@ -198,6 +204,8 @@ export class ProjectStore {
         project.clarifyPending ? 1 : 0,
         project.targets && JSON.stringify(project.targets),
         JSON.stringify(project.outOfScope),
+        project.mode,
+        project.relay && JSON.stringify(project.relay),
         now,
         now,
       );
@@ -241,7 +249,7 @@ export class ProjectStore {
            max_attempts = ?, retry_strategy = ?, ask_policy = ?, permissions = ?,
            design_direction = ?, proposed_test_command = ?, github = ?, max_parallel = ?,
            adaptive_team = ?, preview_command = ?, pages = ?, visual_review = ?, review_effort = ?,
-           preset = ?, quick = ?, clarify_pending = ?, targets = ?, out_of_scope = ?,
+           preset = ?, quick = ?, clarify_pending = ?, targets = ?, out_of_scope = ?, relay = ?,
            updated_at = ? WHERE id = ?`,
       )
       .run(
@@ -268,6 +276,7 @@ export class ProjectStore {
         next.clarifyPending ? 1 : 0,
         next.targets && JSON.stringify(next.targets),
         JSON.stringify(cleanScope(next.outOfScope)),
+        next.relay && JSON.stringify(next.relay),
         next.updatedAt,
         id,
       );
@@ -623,6 +632,8 @@ function toProject(r: Row): Project {
     clarifyPending: r.clarify_pending === 1,
     targets: parseTargets(r.targets),
     outOfScope: cleanScope(jsonList(r.out_of_scope)),
+    mode: r.mode === 'relay' ? 'relay' : 'lanes',
+    relay: parseRelay(r.relay),
     status: r.status as ProjectStatus,
     statusReason: (r.status_reason as string | null) ?? null,
     createdAt: r.created_at as number,
@@ -737,4 +748,15 @@ function toApproval(r: Row): Approval {
     createdAt: r.created_at as number,
     decidedAt: (r.decided_at as number | null) ?? null,
   };
+}
+
+/** A relay's options, or null when missing or unreadable (never a crash on a bad row). */
+function parseRelay(value: unknown): RelayOptions | null {
+  if (typeof value !== 'string' || !value) return null;
+  try {
+    const parsed = RelayOptions.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }

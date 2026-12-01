@@ -1219,7 +1219,13 @@ export class Brain {
     }
     if (this.cut(task)) return this.halt(task);
     if (built.rateLimited) {
-      // Not the task's fault: back to the queue for whoever has headroom.
+      // Not the task's fault: back to the queue for whoever has headroom. 1.5: what it built
+      // before the limit is kept, and the next builder carries on from it instead of starting over.
+      const partial = await this.workspace
+        .commitTask(task.id, `Partial: ${task.title} (${seatLabel(builder)} ran out of usage)`)
+        .catch(() => null);
+      const carry = partial ?? task.kept?.commit ?? null;
+      const handoff = `Not a review: ${seatLabel(builder)} ran out of usage partway through this task. Its work so far is in this folder: check what it did, finish the task, and keep what works.`;
       this.projects.updateTask(task.id, {
         status: 'queued',
         builtBy: builtBefore,
@@ -1229,14 +1235,22 @@ export class Brain {
           failure(built),
           builder,
         ),
+        ...(carry && {
+          kept: { commit: carry, streak: task.kept?.streak ?? 0, ready: false },
+          feedback: [task.feedback, handoff].filter(Boolean).join('\n\n'),
+        }),
       });
-      await this.workspace.removeTaskTree(task.id, Boolean(task.kept));
+      await this.workspace.removeTaskTree(task.id, Boolean(carry));
       // What the CLI said, so a limit that isn't one (or a cap you didn't expect) can be seen.
       const said = shortReason(built.rateLimited.message);
       this.log(
         'wait',
-        `${seatLabel(builder)} hit a usage limit; the task goes back in the queue (${said})`,
-        { task, provider: builder.provider, data: { message: built.rateLimited.message } },
+        `${seatLabel(builder)} hit a usage limit; the task goes back in the queue${partial ? ' with its work so far kept for the next builder' : ''} (${said})`,
+        {
+          task,
+          provider: builder.provider,
+          data: { message: built.rateLimited.message, ...(partial && { kept: partial }) },
+        },
       );
       return { kind: 'retry', task, reason: 'Builder hit a usage limit' };
     }

@@ -6,6 +6,9 @@ import type {
   FailureKind,
   Project,
   ProviderId,
+  RelayMessage,
+  RelayOptions,
+  Seat,
   SteeringMessage,
   Task,
 } from '@plenum/shared';
@@ -19,6 +22,14 @@ import {
   worktreeReady,
 } from '../workspace/git.js';
 import { Brain, storeGovernor, type RoundOutcome } from './brain.js';
+import {
+  Relay,
+  defaultRelayOptions,
+  dismissNotes,
+  rewindRelay,
+  sameSeat,
+  sendNotes,
+} from '../relay/relay.js';
 import {
   PreviewServer,
   detectPreview,
@@ -208,9 +219,12 @@ export async function taskChanges(
 export class BrainManager {
   private readonly running = new Map<
     string,
-    { controller: AbortController; done: Promise<RoundOutcome>; brain: Brain }
+    { controller: AbortController; done: Promise<unknown>; brain?: Brain }
   >();
   private readonly listeners = new Set<(event: BrainEvent) => void>();
+  private readonly relayListeners = new Set<(message: RelayMessage) => void>();
+  /** Relays that got a message or a check while running: started again once the run ends. */
+  private readonly relayPending = new Map<string, { check: boolean }>();
 
   /** One governor for every project, so they share each AI's limits and cooldowns (C4). */
   private readonly governor: Governor;
@@ -310,11 +324,13 @@ export class BrainManager {
    * Start (or resume) a project. With `at`, it waits until then first, like any waiting project:
    * the start-up check's "Wait until…", for when the AIs it needs are back.
    */
-  start(projectId: string, opts: { at?: number } = {}): void {
+  start(projectId: string, opts: { at?: number; check?: boolean } = {}): void {
     if (this.running.has(projectId)) return;
     if (isProjectRunning(this.home, projectId)) {
       throw new Error('This project is already running in another Plenum window or terminal.');
     }
+    const project = this.ctx.store.projects.get(projectId);
+    if (project?.mode === 'relay') return this.startRelay(project, Boolean(opts.check));
     const controller = new AbortController();
     const brain = new Brain(this.ctx, projectId, {
       home: this.home,
@@ -357,6 +373,201 @@ export class BrainManager {
       })
       .finally(() => this.running.delete(projectId));
     this.running.set(projectId, { controller, done, brain });
+  }
+
+  /* ── Relays (1.5) ──────────────────────────────────────────────────── */
+
+  onRelayMessage(listener: (message: RelayMessage) => void): () => void {
+    this.relayListeners.add(listener);
+    return () => this.relayListeners.delete(listener);
+  }
+
+  private emitRelay(message: RelayMessage): void {
+    for (const l of this.relayListeners) l(message);
+  }
+
+  private relayProject(projectId: string): Project {
+    const project = this.ctx.store.projects.get(projectId);
+    if (!project || project.mode !== 'relay') throw new Error('Relay not found');
+    return project;
+  }
+
+  private startRelay(project: Project, check: boolean): void {
+    const controller = new AbortController();
+    const relay = new Relay(this.ctx, project.id, projectWorkspace(this.home, project), {
+      governor: this.governor,
+      onEvent: (event) => {
+        for (const l of this.listeners) l(event);
+      },
+      onMessage: (message) => this.emitRelay(message),
+    });
+    const done = relay
+      .run({ signal: controller.signal, sleep: this.sleep, wakes: () => this.wakes, check })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.ctx.store.projects.setStatus(project.id, 'idle', message.slice(0, 300));
+        this.emitRelay(
+          this.ctx.store.relay.add({ projectId: project.id, kind: 'error', text: message }),
+        );
+      })
+      .finally(() => {
+        this.running.delete(project.id);
+        // A message sent (or a check asked for) while the last turn was finishing starts the next.
+        const queued = this.relayPending.get(project.id);
+        this.relayPending.delete(project.id);
+        const after = this.ctx.store.projects.get(project.id);
+        if (queued && after && after.status !== 'stopped') {
+          this.start(project.id, { check: queued.check });
+        }
+      });
+    this.running.set(project.id, { controller, done });
+  }
+
+  relayMessages(projectId: string): RelayMessage[] {
+    return this.ctx.store.relay.list(projectId);
+  }
+
+  /** Your message to a relay; the current AI (or the next with usage) picks it up. */
+  relaySend(projectId: string, text: string): RelayMessage {
+    this.relayProject(projectId);
+    const clean = text.trim();
+    if (!clean) throw new Error('Write a message first.');
+    const message = this.ctx.store.relay.add({
+      projectId,
+      kind: 'you',
+      text: clean.slice(0, 20_000),
+    });
+    this.emitRelay(message);
+    this.kickRelay(projectId, false);
+    return message;
+  }
+
+  private kickRelay(projectId: string, check: boolean): void {
+    if (this.running.has(projectId)) {
+      const prev = this.relayPending.get(projectId);
+      this.relayPending.set(projectId, { check: check || Boolean(prev?.check) });
+      return;
+    }
+    this.start(projectId, { check });
+  }
+
+  /** The outside checker, now (after any request still waiting). */
+  relayCheck(projectId: string): void {
+    this.relayProject(projectId);
+    this.kickRelay(projectId, true);
+  }
+
+  /** Send the notes you picked (edits included) to the AI; the rest are dismissed. */
+  relaySendNotes(
+    projectId: string,
+    checkerId: number,
+    picks: { id: string; text?: string }[],
+  ): RelayMessage {
+    this.relayProject(projectId);
+    const message = sendNotes(this.ctx, projectId, checkerId, picks);
+    const checker = this.ctx.store.relay.get(checkerId);
+    if (checker) this.emitRelay(checker);
+    this.emitRelay(message);
+    this.kickRelay(projectId, false);
+    return message;
+  }
+
+  relayDismissNotes(projectId: string, checkerId: number): RelayMessage | undefined {
+    this.relayProject(projectId);
+    dismissNotes(this.ctx, projectId, checkerId);
+    const message = this.ctx.store.relay.get(checkerId);
+    if (message) this.emitRelay(message);
+    return message;
+  }
+
+  /** Back to an earlier step: the branch, the checklist and the thread go back with it. */
+  async relayRewind(projectId: string, messageId: number): Promise<string> {
+    const project = this.relayProject(projectId);
+    if (this.isRunning(projectId)) throw new Error('Stop the relay before rewinding.');
+    const commit = await rewindRelay(
+      this.ctx,
+      projectWorkspace(this.home, project),
+      projectId,
+      messageId,
+    );
+    this.notifyProject(projectId, `Rewound to ${commit.slice(0, 8)}`);
+    return commit;
+  }
+
+  /**
+   * Change how the relay runs (the bar under the message box). Choosing who works now is a
+   * switch: it's noted in the thread and the new AI starts from the brief.
+   */
+  relayOptions(
+    projectId: string,
+    patch: Partial<Pick<RelayOptions, 'order' | 'checker' | 'tests' | 'goBack'>> & {
+      current?: Seat;
+    },
+  ): Project {
+    const project = this.relayProject(projectId);
+    const relay = project.relay ?? defaultRelayOptions(project.routing.builder);
+    const next: RelayOptions = { ...relay };
+    if (patch.order?.length) next.order = patch.order.slice(0, 8);
+    if (patch.checker !== undefined) next.checker = patch.checker;
+    if (patch.tests !== undefined) next.tests = patch.tests;
+    if (patch.goBack !== undefined) next.goBack = patch.goBack;
+    const to = patch.current;
+    if (to && !(relay.current && sameSeat(relay.current, to))) {
+      if (!next.order.some((s) => sameSeat(s, to))) next.order = [to, ...next.order];
+      if (relay.current) {
+        this.emitRelay(
+          this.ctx.store.relay.add({
+            projectId,
+            kind: 'handover',
+            provider: to.provider,
+            text: `You switched from ${seatLabel(relay.current)} to ${seatLabel(to)}`,
+            data: { from: relay.current, to, reason: 'switched' },
+          }),
+        );
+      }
+      next.current = to;
+      next.session = null;
+    }
+    const updated = this.ctx.store.projects.update(projectId, { relay: next })!;
+    this.notifyProject(projectId, 'Relay settings changed');
+    return updated;
+  }
+
+  /** Ask to take the relay's work into your branch (or a pull request): the usual approval. */
+  async relayApply(projectId: string): Promise<Approval> {
+    const project = this.relayProject(projectId);
+    if (this.isRunning(projectId)) throw new Error('Wait for the relay to finish its turn first.');
+    const workspace = projectWorkspace(this.home, project);
+    await workspace.prepare(project.baseBranch);
+    const ahead = await workspace.aheadOfBase(project.baseBranch);
+    if (!ahead)
+      throw new Error(`Nothing to apply yet: ${project.integrationBranch} has no changes.`);
+    const open = this.ctx.store.projects
+      .approvals(projectId, 'pending')
+      .find((a) => a.kind === 'merge_base');
+    if (open) return open;
+    const prOpen = project.github?.prState === 'open';
+    const approval = this.ctx.store.projects.requestApproval({
+      projectId,
+      kind: 'merge_base',
+      summary: prOpen
+        ? `Push the relay's work to the pull request (${counted(ahead, 'commit')})`
+        : `Merge ${project.integrationBranch} into ${project.baseBranch} (${counted(ahead, 'commit')})`,
+      payload: { branch: project.integrationBranch, base: project.baseBranch, tasks: [] },
+    });
+    const event = this.ctx.store.projects.log({
+      projectId,
+      kind: 'approval',
+      message: `Waiting for you: ${approval.summary}`,
+      data: { approvalId: approval.id },
+    });
+    for (const l of this.listeners) l(event);
+    return approval;
+  }
+
+  private notifyProject(projectId: string, message: string): void {
+    const event = this.ctx.store.projects.log({ projectId, kind: 'task', message });
+    for (const l of this.listeners) l(event);
   }
 
   /** Stop now: the agent or test in flight is cancelled and its task returns to the queue. */
@@ -416,7 +627,7 @@ export class BrainManager {
     const run = task && this.running.get(task.projectId);
     const live = task && IN_FLIGHT.includes(task.status) && task.status !== 'merging';
     const next = skipTask(this.ctx.store.projects, taskId, { running: Boolean(live) });
-    if (live && run) run.brain.abortTask(taskId);
+    if (live && run) run.brain?.abortTask(taskId);
     return next;
   }
 

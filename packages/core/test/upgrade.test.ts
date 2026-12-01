@@ -80,7 +80,11 @@ function valueFor(table: string, c: Column, row: number): unknown {
 function fill(db: DatabaseSync, count: number): Record<string, number> {
   const tables = (
     db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      // The search index (v22) is built from the other tables by triggers, and its FTS5 shadow
+      // tables aren't data: filling them by hand only corrupts the counts.
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search_index%'",
+      )
       .all() as {
       name: string;
     }[]

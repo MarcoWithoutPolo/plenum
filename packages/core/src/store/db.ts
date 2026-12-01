@@ -300,6 +300,27 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
     addColumn(db, 'messages', 'points', 'TEXT');
     db.exec(SEARCH_INDEX);
   },
+  // v23 (1.5): relays. A project is a relay (one AI at a time, in a conversation) or lanes (the
+  // pipeline, as every project before); the relay's thread has its own table.
+  (db) => {
+    addColumn(db, 'projects', 'mode', "TEXT NOT NULL DEFAULT 'lanes'");
+    addColumn(db, 'projects', 'relay', 'TEXT');
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS relay_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        provider TEXT,
+        model TEXT,
+        text TEXT NOT NULL,
+        data TEXT,
+        checkpoint TEXT,
+        rewound INTEGER NOT NULL DEFAULT 0,
+        at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS relay_messages_project ON relay_messages(project_id, id);
+    `);
+  },
 ];
 
 /** The search index (1.3): FTS5, built in to SQLite. `parent` is the chat or project. */

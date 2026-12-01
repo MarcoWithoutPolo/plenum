@@ -353,6 +353,16 @@ export class Workspace {
     return headCommit(path);
   }
 
+  /** How many commits the integration branch has that `base` doesn't (a relay's work, 1.5). */
+  async aheadOfBase(base: string): Promise<number> {
+    const r = await git(
+      this.repo,
+      ['rev-list', '--count', `${base}..${this.integrationBranch}`],
+      true,
+    );
+    return Number(r.stdout.trim()) || 0;
+  }
+
   /** The task's changes against the integration branch, for review. */
   async taskDiff(
     taskId: string,

@@ -14,6 +14,11 @@ export interface FakeScript {
   act?: (request: RunRequest) => void | Promise<void>;
   /** Decide per request whether to hit a usage limit. */
   limitWhen?: (request: RunRequest) => { message: string; resetsAt?: number } | undefined;
+  /**
+   * Work done before a usage limit cuts the run off (a relay's handover, 1.5): returns the files
+   * it wrote, reported as edits like a real CLI's.
+   */
+  beforeLimit?: (request: RunRequest) => string[] | void;
   delayMs?: number;
 }
 
@@ -109,6 +114,9 @@ export class FakeAdapter implements Adapter {
 
     const limited = this.script.rateLimited ?? this.script.limitWhen?.(request);
     if (limited) {
+      for (const path of this.script.beforeLimit?.(request) ?? []) {
+        yield { ...ev, at: Date.now(), type: 'file.edit', path, kind: 'add' };
+      }
       yield { ...ev, at: Date.now(), type: 'rate_limit', ...limited };
       yield {
         ...ev,
