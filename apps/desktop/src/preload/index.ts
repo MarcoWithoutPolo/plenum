@@ -76,6 +76,8 @@ const api: PlenumApi = {
     preview: (projectId, taskId) => invoke(IPC.projectsPreview, projectId, taskId),
     makeFull: (projectId) => invoke(IPC.projectsMakeFull, projectId),
     exportMarkdown: (projectId) => invoke(IPC.projectsExport, projectId),
+    report: (projectId) => invoke(IPC.projectsReport, projectId),
+    estimate: (projectId) => invoke(IPC.projectsEstimate, projectId),
     allowPreview: (projectId, command, taskId) =>
       invoke(IPC.projectsAllowPreview, projectId, command, taskId),
     stopPreview: (projectId, taskId) => invoke(IPC.projectsStopPreview, projectId, taskId),

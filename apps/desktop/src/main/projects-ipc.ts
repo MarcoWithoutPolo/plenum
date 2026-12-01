@@ -49,7 +49,9 @@ import {
   routingInsights,
   depsPlan,
   detectPreview,
+  estimateRun,
   projectMarkdown,
+  projectReport,
   targetsLine,
   previewAllowed,
 } from '@plenum/core';
@@ -479,6 +481,13 @@ export function registerProjectIpc(
   handle(IPC.projectsPreview, (projectId: string, taskId?: unknown) =>
     manager.preview(mustGet(projectId).id, { ...(optId(taskId) && { taskId: optId(taskId)! }) }),
   );
+  handle(IPC.projectsReport, (projectId: string) =>
+    projectReport(engine.store, mustGet(projectId).id),
+  );
+  handle(
+    IPC.projectsEstimate,
+    (projectId: string) => estimateRun(engine.store, mustGet(projectId)) ?? null,
+  );
   handle(IPC.projectsExport, async (projectId: string) => {
     const project = mustGet(projectId);
     const target = await saveMarkdown(project.name);
@@ -777,8 +786,15 @@ export function registerProjectIpc(
       daily: engine.store.usage.daily(14, now),
       recent: engine.store.usage.recent(40),
       quotas: engine.store.listQuotas(),
+      projects: { day: perProject(now - DAY), week: perProject(now - 7 * DAY) },
     };
   });
+  // 1.4: Usage → By project, with each project's name.
+  const perProject = (since: number) =>
+    engine.store.usage.byProject(since).flatMap((u) => {
+      const project = projects.get(u.projectId);
+      return project ? [{ ...u, name: project.name }] : [];
+    });
 }
 
 /** Where new and cloned projects go; tests point it at a temp folder. */

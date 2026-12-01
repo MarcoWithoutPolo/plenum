@@ -27,6 +27,7 @@ export * from './preview/shots.js';
 export * from './preview/targets.js';
 export * from './chat/attachments.js';
 export * from './export.js';
+export * from './report.js';
 export * from './store/snapshots.js';
 export * from './store/usage.js';
 export * from './store/decisions.js';

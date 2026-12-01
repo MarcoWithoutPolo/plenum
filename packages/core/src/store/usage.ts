@@ -187,28 +187,57 @@ export class UsageStore {
     return row.at ?? null;
   }
 
+  /** Every run a project made (1.4, the run report). */
+  forProject(projectId: string): AgentRun[] {
+    return (
+      this.db
+        .prepare("SELECT * FROM agent_runs WHERE source = 'project' AND ref_id = ? ORDER BY id")
+        .all(projectId) as Row[]
+    ).map(toRun);
+  }
+
+  /** Requests, time and tokens per project since a time (1.4, Usage → By project). */
+  byProject(
+    since: number,
+  ): { projectId: string; runs: number; durationMs: number; tokens: number }[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT ref_id AS projectId, COUNT(*) AS runs, SUM(duration_ms) AS durationMs,
+             SUM(input_tokens + output_tokens) AS tokens
+           FROM agent_runs WHERE source = 'project' AND ref_id IS NOT NULL AND at >= ?
+           GROUP BY ref_id ORDER BY runs DESC`,
+        )
+        .all(since) as { projectId: string; runs: number; durationMs: number; tokens: number }[]
+    ).map((r) => ({ ...r, durationMs: r.durationMs ?? 0, tokens: r.tokens ?? 0 }));
+  }
+
   recent(limit = 50): AgentRun[] {
     return (
       this.db.prepare('SELECT * FROM agent_runs ORDER BY id DESC LIMIT ?').all(limit) as Row[]
-    ).map((r) => ({
-      id: r.id as number,
-      provider: r.provider as ProviderId,
-      model: (r.model as string | null) ?? null,
-      effort: (r.effort as string | null) ?? null,
-      role: r.role as Role,
-      source: r.source as RunSource,
-      refId: (r.ref_id as string | null) ?? null,
-      taskId: (r.task_id as string | null) ?? null,
-      ok: r.ok === 1,
-      rateLimited: r.rate_limited === 1,
-      inputTokens: r.input_tokens as number,
-      cachedTokens: r.cached_tokens as number,
-      outputTokens: r.output_tokens as number,
-      costUsd: (r.cost_usd as number | null) ?? null,
-      durationMs: r.duration_ms as number,
-      at: r.at as number,
-    }));
+    ).map(toRun);
   }
+}
+
+function toRun(r: Row): AgentRun {
+  return {
+    id: r.id as number,
+    provider: r.provider as ProviderId,
+    model: (r.model as string | null) ?? null,
+    effort: (r.effort as string | null) ?? null,
+    role: r.role as Role,
+    source: r.source as RunSource,
+    refId: (r.ref_id as string | null) ?? null,
+    taskId: (r.task_id as string | null) ?? null,
+    ok: r.ok === 1,
+    rateLimited: r.rate_limited === 1,
+    inputTokens: r.input_tokens as number,
+    cachedTokens: r.cached_tokens as number,
+    outputTokens: r.output_tokens as number,
+    costUsd: (r.cost_usd as number | null) ?? null,
+    durationMs: r.duration_ms as number,
+    at: r.at as number,
+  };
 }
 
 export function localDay(ms: number): string {

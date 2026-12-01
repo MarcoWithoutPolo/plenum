@@ -2,6 +2,7 @@ import type { Message } from '@plenum/shared';
 import { seatLabel } from './chat/transcript.js';
 import { targetsLine } from './preview/targets.js';
 import type { Store } from './store/store.js';
+import { projectReport, reportMarkdown } from './report.js';
 
 /**
  * Chats, councils and projects as Markdown (1.3): everything said, who said it, and for a
@@ -70,6 +71,7 @@ export function projectMarkdown(store: Store, projectId: string): string {
       lines.push(`- **${d.question}** ${d.answer}${d.kind === 'assumption' ? ' _(assumed)_' : ''}`);
     lines.push('');
   }
+  lines.push(...reportMarkdown(projectReport(store, project.id)));
   lines.push('## Tasks', '');
   for (const t of tasks) {
     const who = [

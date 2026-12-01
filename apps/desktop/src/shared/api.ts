@@ -1,5 +1,12 @@
 import type { AppSettings, SteeringMessage } from '@plenum/shared';
-import type { PreviewResult, SearchHit, SnapshotSet, StartCheck, SyncState } from '@plenum/core';
+import type {
+  PreviewResult,
+  ProjectReport,
+  SearchHit,
+  SnapshotSet,
+  StartCheck,
+  SyncState,
+} from '@plenum/core';
 import type {
   AgentRun,
   ClarifyResult,
@@ -277,6 +284,16 @@ export interface UsageReport {
   daily: DailyActivity[];
   recent: AgentRun[];
   quotas: QuotaInfo[];
+  /** 1.4: per project, for the last day and week. */
+  projects: { day: ProjectUsage[]; week: ProjectUsage[] };
+}
+
+export interface ProjectUsage {
+  projectId: string;
+  name: string;
+  runs: number;
+  durationMs: number;
+  tokens: number;
 }
 
 export interface ImageUsage {
@@ -388,6 +405,10 @@ export interface PlenumApi {
     makeFull(projectId: string): Promise<Project>;
     /** 1.3: the project as Markdown (goal, made for, decisions, tasks); null when cancelled. */
     exportMarkdown(projectId: string): Promise<{ path: string } | null>;
+    /** 1.4: the run report. */
+    report(projectId: string): Promise<ProjectReport>;
+    /** 1.4: how long it should take, from your finished projects; null without enough. */
+    estimate(projectId: string): Promise<{ low: number; high: number; basis: number } | null>;
     stopPreview(projectId: string, taskId?: string): Promise<void>;
     previewLogs(projectId: string, taskId?: string): Promise<string>;
     snapshots(projectId: string, taskId: string): Promise<TaskSnapshots>;
@@ -532,6 +553,8 @@ export const IPC = {
   search: 'search',
   councilReask: 'council:reask',
   projectsExport: 'projects:export',
+  projectsReport: 'projects:report',
+  projectsEstimate: 'projects:estimate',
   councilAsk: 'council:ask',
   councilSkip: 'council:skip',
   councilMergeNow: 'council:merge-now',

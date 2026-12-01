@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Eye, Gauge, RefreshCw, XCircle } from 'lucide-react';
 import { PROVIDERS, type ProviderId } from '@plenum/shared';
 import type { AgentRun, DailyActivity, ProviderTotals } from '@plenum/core';
-import type { QuotaInfo } from '../../../shared/api';
+import type { ProjectUsage, QuotaInfo } from '../../../shared/api';
 import { Button, ProviderDot } from '@/components/bits';
 import { Meter } from '@/components/PlanUsage';
 import { compactNumber } from '@/components/UsageMeta';
@@ -10,6 +10,7 @@ import { clock, elapsed } from '@/components/project-bits';
 import { useProjects } from '@/lib/projects';
 import { providerName, useApp } from '@/lib/store';
 import { settle } from '@/lib/settle';
+import { durationText } from '@/components/ReportPanel';
 
 /** Fixed series order (the registry's), so a provider always keeps its color and place. */
 const ORDER: ProviderId[] = PROVIDERS.filter((p) => p.id !== 'fake').map((p) => p.id);
@@ -115,6 +116,7 @@ export function UsageScreen() {
           )}
 
           <ActivityChart daily={chart.daily} series={chart.series} />
+          <ByProject rows={usage?.projects?.[range] ?? []} range={range} />
           <RecentRuns runs={usage?.recent ?? []} />
         </div>
       </div>
@@ -478,6 +480,56 @@ function RecentRuns({ runs }: { runs: AgentRun[] }) {
           </tbody>
         </table>
       )}
+    </section>
+  );
+}
+
+/** 1.4: requests, time and tokens per project in the chosen range. */
+function ByProject({ rows, range }: { rows: ProjectUsage[]; range: 'day' | 'week' }) {
+  const open = useApp((s) => s.open);
+  if (!rows.length) return null;
+  const k = (n: number) =>
+    n >= 1_000_000
+      ? `${(n / 1_000_000).toFixed(1)}M`
+      : n >= 1000
+        ? `${Math.round(n / 1000)}k`
+        : String(n);
+  return (
+    <section aria-labelledby="by-project-title" className="mt-8">
+      <h2 id="by-project-title" className="text-[13.5px] font-semibold">
+        By project{' '}
+        <span className="font-normal text-faint">
+          · {range === 'day' ? 'last 24 hours' : 'last 7 days'}
+        </span>
+      </h2>
+      <table className="mt-2 w-full text-left text-[12.5px]">
+        <thead className="text-faint">
+          <tr>
+            <th className="py-1 font-medium">Project</th>
+            <th className="py-1 font-medium">Requests</th>
+            <th className="py-1 font-medium">Time</th>
+            <th className="py-1 text-right font-medium">Tokens</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.projectId} className="border-t border-line">
+              <td className="py-1.5">
+                <button
+                  type="button"
+                  onClick={() => open({ name: 'projects', projectId: r.projectId })}
+                  className="font-medium hover:underline"
+                >
+                  {r.name}
+                </button>
+              </td>
+              <td className="py-1.5">{r.runs}</td>
+              <td className="py-1.5">{durationText(r.durationMs)}</td>
+              <td className="py-1.5 text-right tabular-nums">{k(r.tokens)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   Download,
+  FileBarChart,
   ExternalLink,
   Eye,
   FlaskConical,
@@ -62,6 +63,7 @@ import { errorText, providerName, useApp } from '@/lib/store';
 import { PreviewPane } from '@/components/Preview';
 import { REVIEW_EFFORTS } from '@/components/presets';
 import { targetsText } from '@/components/targets';
+import { ReportPanel, durationText } from '@/components/ReportPanel';
 import { StartCheckNote } from '@/components/StartCheck';
 import type { StartCheck } from '@plenum/core';
 import { TaskDrawer } from './TaskDrawer';
@@ -85,6 +87,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const [settings, setSettings] = useState(false);
   // The preview pane: what's merged so far (true), or one task's change (its id).
   const [preview, setPreview] = useState<boolean | string>(false);
+  // 1.4: the run report; open by itself once a project has finished.
+  const [report, setReport] = useState<boolean | null>(null);
 
   // A project that can't load says why and offers Retry, never "Loading…" for good (U9).
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -114,6 +118,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
     );
   }
   const { project, tasks, events, approvals, running, decisions, problems, limits } = detail;
+  const showReport = report ?? project.status === 'done';
   const pending = approvals.find((a) => a.status === 'pending' && !QUESTION_KINDS.has(a.kind));
   const questions = approvals
     .filter((a) => a.status === 'pending' && QUESTION_KINDS.has(a.kind))
@@ -139,7 +144,15 @@ export function ProjectView({ projectId }: { projectId: string }) {
             onSettings={() => setSettings(true)}
             onPreview={detail.preview ? () => setPreview((v) => v !== true) : undefined}
             previewing={preview === true}
+            onReport={() => setReport((v) => !v)}
+            reporting={showReport}
           />
+          {showReport && (
+            <ReportPanel
+              projectId={project.id}
+              version={`${project.updatedAt}:${tasks.length}:${project.status}`}
+            />
+          )}
           {preview && detail.preview && (
             <PreviewPane
               projectId={project.id}
@@ -228,6 +241,8 @@ function Header({
   onSettings,
   onPreview,
   previewing,
+  onReport,
+  reporting,
 }: {
   project: Project;
   running: boolean;
@@ -235,12 +250,31 @@ function Header({
   /** Set when the project can be previewed (a web page, or a dev server). */
   onPreview?: () => void;
   previewing: boolean;
+  /** 1.4: show or hide the run report. */
+  onReport: () => void;
+  reporting: boolean;
 }) {
   const start = useProjects((s) => s.start);
   const stop = useProjects((s) => s.stop);
   const load = useProjects((s) => s.load);
   const toast = useApp((s) => s.showToast);
   const busy = useProjects((s) => s.busy[project.id] ?? false);
+  // 1.4: how long it should take, from your own finished projects (only with enough of them).
+  const [estimate, setEstimate] = useState<{ low: number; high: number; basis: number } | null>(
+    null,
+  );
+  const waiting = !running && !['done', 'draft'].includes(project.status);
+  useEffect(() => {
+    if (!waiting) return;
+    let live = true;
+    api()
+      .projects.estimate(project.id)
+      .then((e) => live && setEstimate(e))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [project.id, waiting]);
   const [expanded, setExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -289,6 +323,11 @@ function Header({
           {onPreview && (
             <Button onClick={onPreview} aria-pressed={previewing}>
               <Eye className="size-3.5" /> Preview
+            </Button>
+          )}
+          {project.status !== 'draft' && (
+            <Button onClick={onReport} aria-pressed={reporting}>
+              <FileBarChart className="size-3.5" /> Report
             </Button>
           )}
           {running ? (
@@ -442,6 +481,15 @@ function Header({
             Make it a full project
           </Button>
         </div>
+      )}
+      {waiting && estimate && (
+        <p className="mt-1 text-[12.5px] text-muted">
+          About {durationText(estimate.low)}–{durationText(estimate.high)} for the tasks left
+          <span className="text-faint">
+            {' '}
+            · an estimate from your last {estimate.basis} finished projects
+          </span>
+        </p>
       )}
       {!running && project.status !== 'draft' && <FinishedSync project={project} />}
 
