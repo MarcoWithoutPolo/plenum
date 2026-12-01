@@ -29,7 +29,8 @@ Give Plenum a folder and a goal, and press **Start**. It splits the goal into ta
 
 - **Projects** run on their own for hours, build independent tasks in parallel, and carry on when an AI runs out of usage by handing its work to the next one.
 - **Council:** ask every AI at once and get one merged answer that shows where they agree and where they don't.
-- **Chat** with any of them, switching models mid-conversation.
+- **Chat** with any of them, switching models mid-conversation. Attach files and images to either.
+- **Ctrl+K** finds any chat, council, project, task or decision. Each chat, council and project exports as Markdown.
 - **Any AI you have:** Claude Code, Codex, Antigravity, GitHub Copilot, Cursor, Grok Build, and local models through Ollama and OpenCode.
 
 |                                                                                                                                                                                                                                                                                                                                                                             |                                                                                                                                                                                                                                                                                                                                                      |
@@ -65,6 +66,7 @@ Every preset keeps the same safety net: the last task is checked against the who
 
 - **Made for:** each web project knows its screens and themes (read from the code, or suggested from the goal), and an **out-of-scope** list every AI sees. Checks cover only what it's made for, and nobody builds what you didn't ask for.
 - **Quick task:** a short goal like "fix the footer link" is one task, with no planning.
+- **A report** when it's done: what was merged, what each AI did and used, and what got in the way. After a few projects, Plenum estimates how long the next one will take.
 - **Crash-safe:** close the app or lose power mid-build, and the interrupted task goes back in the queue.
 
 ## Does it beat one AI on its own?
