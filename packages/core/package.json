@@ -1,6 +1,6 @@
 {
   "name": "@plenum/core",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "The Plenum engine: CLI adapters, chat, council, brain loop, governor and store.",
   "license": "AGPL-3.0-only",

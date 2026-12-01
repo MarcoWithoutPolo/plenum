@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0 (2026-12-01)
+
+**Made for.** Each web project knows what it's built for, and what's out of scope.
+
+- **Made for:** the screens (computer, tablet, phone) and themes (light, dark) a web project is for. Plenum reads
+  them from the code (a viewport tag means phones, dark styles mean dark; pages without a viewport tag are
+  computer-only), or the planner suggests them from the goal; otherwise computer and phone, light. Change them in
+  the project's settings; adding one offers its task ("Add a dark mode", "Make it work on phones").
+- **Screenshots and checks follow it:** only the targeted sizes (tablet added) and themes are shot and checked,
+  and tap sizes only on phones and tablets. An office dashboard is never checked on a phone.
+- **A logic-only change takes no screenshots:** when a task changed no markup, styles, components, templates or
+  assets, the screenshots are skipped.
+- **Out of scope:** a short list ("No login", "English only") every AI sees; reviewers never ask for anything on it.
+- **Start like your last project:** copies its targets, out-of-scope list, design direction and decisions.
+- A shorter README.
+
 ## 1.1.0 (2026-12-01)
 
 **Simpler.** A new project is a folder, a goal and **Start**.
