@@ -12,11 +12,13 @@
     "button: Uses the CLI’s own setting, OpenAI Codex default model"
   ],
   "chat": [
+    "button: Attach files or images",
     "button: Claude Default, choose model",
     "button: Send"
   ],
   "council": [
     "button: Antigravity Default, Antigravity model",
+    "button: Attach files or images",
     "button: Claude Default, Claude Code model",
     "button: Claude Default, choose model",
     "button: Codex Default, OpenAI Codex model",

@@ -199,6 +199,7 @@ export function Palette({ open, onClose }: { open: boolean; onClose: () => void 
           <Search className="size-4 shrink-0 text-faint" aria-hidden />
           <input
             ref={input}
+            autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
