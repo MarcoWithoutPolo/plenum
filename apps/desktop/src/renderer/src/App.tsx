@@ -125,7 +125,7 @@ export function App() {
           <ChatScreen key={screen.threadId ?? 'new'} threadId={screen.threadId} />
         )}
         <Shortcuts open={shortcuts} onClose={() => setShortcuts(false)} />
-        <Palette open={palette} onClose={() => setPalette(false)} />
+        {palette && <Palette open onClose={() => setPalette(false)} />}
         <Announcer />
         <Toast />
       </main>
