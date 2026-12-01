@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
+  Download,
   ExternalLink,
   Eye,
   FlaskConical,
@@ -238,6 +239,7 @@ function Header({
   const start = useProjects((s) => s.start);
   const stop = useProjects((s) => s.stop);
   const load = useProjects((s) => s.load);
+  const toast = useApp((s) => s.showToast);
   const busy = useProjects((s) => s.busy[project.id] ?? false);
   const [expanded, setExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -362,6 +364,20 @@ function Header({
                     </button>
                   )
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    settle(
+                      api()
+                        .projects.exportMarkdown(project.id)
+                        .then((r) => r && toast('info', `Saved to ${r.path}`)),
+                    );
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium hover:bg-sunken"
+                >
+                  <Download className="size-3.5" /> Export as Markdown…
+                </button>
                 <div className="my-1 h-px bg-line" />
                 <button
                   type="button"

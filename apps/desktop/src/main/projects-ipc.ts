@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import { dialog, ipcMain, type BrowserWindow } from 'electron';
 import {
@@ -49,6 +49,7 @@ import {
   routingInsights,
   depsPlan,
   detectPreview,
+  projectMarkdown,
   targetsLine,
   previewAllowed,
 } from '@plenum/core';
@@ -69,6 +70,7 @@ import {
   type UsageReport,
 } from '../shared/api.js';
 import { openInTerminal } from './terminal.js';
+import { saveMarkdown } from './ipc.js';
 
 const DAY = 86_400_000;
 
@@ -477,6 +479,13 @@ export function registerProjectIpc(
   handle(IPC.projectsPreview, (projectId: string, taskId?: unknown) =>
     manager.preview(mustGet(projectId).id, { ...(optId(taskId) && { taskId: optId(taskId)! }) }),
   );
+  handle(IPC.projectsExport, async (projectId: string) => {
+    const project = mustGet(projectId);
+    const target = await saveMarkdown(project.name);
+    if (!target) return null;
+    writeFileSync(target, projectMarkdown(engine.store, project.id));
+    return { path: target };
+  });
   handle(IPC.projectsMakeFull, (projectId: string) =>
     manager.makeFullProject(mustGet(projectId).id),
   );

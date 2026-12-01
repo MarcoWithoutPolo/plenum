@@ -1,5 +1,5 @@
 import type { AppSettings, SteeringMessage } from '@plenum/shared';
-import type { PreviewResult, SnapshotSet, StartCheck, SyncState } from '@plenum/core';
+import type { PreviewResult, SearchHit, SnapshotSet, StartCheck, SyncState } from '@plenum/core';
 import type {
   AgentRun,
   ClarifyResult,
@@ -19,6 +19,7 @@ import type {
 import type {
   AgentEvent,
   Approval,
+  Attachment,
   AskPolicy,
   BrainEvent,
   FailureKind,
@@ -315,8 +316,17 @@ export interface PlenumApi {
       threadId: string;
       text: string;
       seat: Seat;
+      attachments?: Attachment[];
     }): Promise<{ thread: Thread; user: Message; reply: Message }>;
+    /** 1.3: a chat or council as Markdown, saved where you choose; null when cancelled. */
+    exportMarkdown(threadId: string): Promise<{ path: string } | null>;
   };
+  /** 1.3: files and images for a message, kept in Plenum's data folder. */
+  attachments: {
+    save(name: string, data: Uint8Array): Promise<Attachment>;
+  };
+  /** 1.3: chats, councils, projects, tasks and decisions. */
+  search(query: string): Promise<SearchHit[]>;
   council: {
     ask(input: {
       requestId: string;
@@ -324,7 +334,10 @@ export interface PlenumApi {
       members: Seat[];
       synthesizer: Seat;
       threadId?: string;
+      attachments?: Attachment[];
     }): Promise<CouncilRoundResult>;
+    /** 1.3: ask one member again; its answer and the merged answer are replaced. */
+    reask(requestId: string, messageId: string): Promise<void>;
     /** Stop one member of a running round and leave it out of the merge (F4). */
     skip(requestId: string, index: number): Promise<void>;
     /** Skip every member still answering and merge what came back (F4). */
@@ -373,6 +386,8 @@ export interface PlenumApi {
     allowPreview(projectId: string, command: string, taskId?: string): Promise<Project>;
     /** A quick task that turned out bigger: the planner takes over (1.1). */
     makeFull(projectId: string): Promise<Project>;
+    /** 1.3: the project as Markdown (goal, made for, decisions, tasks); null when cancelled. */
+    exportMarkdown(projectId: string): Promise<{ path: string } | null>;
     stopPreview(projectId: string, taskId?: string): Promise<void>;
     previewLogs(projectId: string, taskId?: string): Promise<string>;
     snapshots(projectId: string, taskId: string): Promise<TaskSnapshots>;
@@ -512,6 +527,11 @@ export const IPC = {
   threadsRemove: 'threads:remove',
   chatCreate: 'chat:create',
   chatSend: 'chat:send',
+  chatExport: 'chat:export',
+  attachmentsSave: 'attachments:save',
+  search: 'search',
+  councilReask: 'council:reask',
+  projectsExport: 'projects:export',
   councilAsk: 'council:ask',
   councilSkip: 'council:skip',
   councilMergeNow: 'council:merge-now',

@@ -13,9 +13,10 @@ import { UsageScreen } from '@/screens/UsageScreen';
 import { SettingsScreen } from '@/screens/SettingsScreen';
 import { FirstRun } from '@/screens/FirstRun';
 import { settle } from '@/lib/settle';
-import { SHOW_SHORTCUTS } from '@/lib/events';
+import { SHOW_PALETTE, SHOW_SHORTCUTS } from '@/lib/events';
 import { Shortcuts } from '@/components/Shortcuts';
 import { useAnnouncer } from '@/lib/announce';
+import { Palette } from './components/Palette';
 
 export function App() {
   const ready = useApp((s) => s.ready);
@@ -55,6 +56,7 @@ export function App() {
   useEffect(() => api().onOpenInbox(() => open({ name: 'approvals' })), [open]);
 
   const [shortcuts, setShortcuts] = useState(false);
+  const [palette, setPalette] = useState(false);
   useEffect(() => {
     const typing = (t: EventTarget | null) =>
       t instanceof HTMLElement &&
@@ -63,6 +65,10 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         open({ name: 'chat' });
+      } else if ((e.ctrlKey || e.metaKey) && /^[kf]$/i.test(e.key) && !e.shiftKey) {
+        // Ctrl+K and Ctrl+F (1.3): go anywhere, or search everything.
+        e.preventDefault();
+        setPalette(true);
       } else if (
         ((e.ctrlKey || e.metaKey) && e.key === '/') ||
         (e.key === '?' && !typing(e.target))
@@ -72,11 +78,14 @@ export function App() {
       }
     };
     const show = () => setShortcuts(true);
+    const showPalette = () => setPalette(true);
     window.addEventListener('keydown', onKey);
     window.addEventListener(SHOW_SHORTCUTS, show);
+    window.addEventListener(SHOW_PALETTE, showPalette);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener(SHOW_SHORTCUTS, show);
+      window.removeEventListener(SHOW_PALETTE, showPalette);
     };
   }, [open]);
 
@@ -116,6 +125,7 @@ export function App() {
           <ChatScreen key={screen.threadId ?? 'new'} threadId={screen.threadId} />
         )}
         <Shortcuts open={shortcuts} onClose={() => setShortcuts(false)} />
+        <Palette open={palette} onClose={() => setPalette(false)} />
         <Announcer />
         <Toast />
       </main>

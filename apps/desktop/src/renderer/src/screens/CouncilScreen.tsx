@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, GitMerge, Plus } from 'lucide-react';
-import { firstPreferred, type Message, type ProviderId, type Seat } from '@plenum/shared';
+import {
+  firstPreferred,
+  type AgreementPoint,
+  type Attachment,
+  type Message,
+  type ProviderId,
+  type Seat,
+} from '@plenum/shared';
 import type { ProviderInfo } from '../../../shared/api';
-import { Composer } from '@/components/Composer';
+import { AttachedList, Composer } from '@/components/Composer';
+import { api, newRequestId } from '@/lib/api';
+import { settle } from '@/lib/settle';
 import { Markdown } from '@/components/Markdown';
 import { SeatPicker, modelLabel } from '@/components/SeatPicker';
 import { EffortTag, UsageMeta } from '@/components/UsageMeta';
@@ -10,6 +19,7 @@ import { Badge, ProviderDot, Thinking } from '@/components/bits';
 import {
   NEW,
   councilRounds,
+  errorText,
   labelSeats,
   providerName,
   readyProviders,
@@ -20,7 +30,7 @@ import {
   type LiveSeat,
   type Round,
 } from '@/lib/store';
-import { ConnectPrompt, ErrorBox } from './ChatScreen';
+import { ConnectPrompt, ErrorBox, ExportButton } from './ChatScreen';
 
 export function CouncilScreen({ threadId }: { threadId?: string }) {
   const providers = useApp((s) => s.providers);
@@ -71,7 +81,7 @@ export function CouncilScreen({ threadId }: { threadId?: string }) {
     <Composer
       running={Boolean(live)}
       disabled={!canAsk}
-      onSend={(q) => synth && void askCouncil(threadId, q, usable, synth)}
+      onSend={(q, files) => synth && void askCouncil(threadId, q, usable, synth, files)}
       onStop={() => live && cancel(live.requestId)}
       placeholder={
         ready.length === 0
@@ -101,6 +111,7 @@ export function CouncilScreen({ threadId }: { threadId?: string }) {
         <h1 className="truncate text-[13.5px] font-medium text-muted">
           {detail?.thread.title ?? ''}
         </h1>
+        {detail && rounds.length > 0 && <ExportButton threadId={detail.thread.id} />}
       </header>
 
       {isEmpty ? (
@@ -122,7 +133,7 @@ export function CouncilScreen({ threadId }: { threadId?: string }) {
           <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto flex max-w-5xl flex-col gap-12 px-8 pt-4 pb-10">
               {rounds.map((r) => (
-                <StoredRound key={r.groupId} round={r} />
+                <StoredRound key={r.groupId} round={r} live={Boolean(live)} />
               ))}
               {live && <LiveRound live={live} />}
             </div>
@@ -257,20 +268,42 @@ function MemberChip({
   );
 }
 
-function Question({ text }: { text: string }) {
+function Question({ text, files = [] }: { text: string; files?: Attachment[] }) {
   return (
-    <h2 className="selectable text-[19px] leading-snug font-semibold tracking-tight whitespace-pre-wrap">
-      {text}
-    </h2>
+    <div>
+      <h2 className="selectable text-[19px] leading-snug font-semibold tracking-tight whitespace-pre-wrap">
+        {text}
+      </h2>
+      <div className="[&>ul]:justify-start">
+        <AttachedList files={files} />
+      </div>
+    </div>
   );
 }
 
-function StoredRound({ round }: { round: Round }) {
+function StoredRound({ round, live }: { round: Round; live: boolean }) {
   const seats = round.answers.map((a) => seatOf(a));
   const labels = labelSeats(seats);
+  const loadThread = useApp((s) => s.loadThread);
+  const toast = useApp((s) => s.showToast);
+  const [asking, setAsking] = useState<string | null>(null);
+  // Ask one member again (1.3): its answer and the merged answer are redone.
+  const reask = async (messageId: string, threadId: string) => {
+    setAsking(messageId);
+    try {
+      await api().council.reask(newRequestId(), messageId);
+      await loadThread(threadId);
+    } catch (err) {
+      toast('error', errorText(err));
+    } finally {
+      setAsking(null);
+    }
+  };
   return (
     <section className="flex flex-col gap-4">
-      {round.question && <Question text={round.question.content} />}
+      {round.question && (
+        <Question text={round.question.content} files={round.question.attachments} />
+      )}
       <AnswerGrid>
         {round.answers.map((a, i) => (
           <AnswerCard
@@ -284,11 +317,20 @@ function StoredRound({ round }: { round: Round }) {
             effort={a.effort}
             durationMs={a.durationMs}
             usage={a.usage}
+            {...(!live && {
+              onReask: () => settle(reask(a.id, a.threadId)),
+              asking: asking === a.id,
+              reaskBusy: asking !== null,
+            })}
           />
         ))}
       </AnswerGrid>
       {round.merged && (
-        <MergedCard message={round.merged} answerCount={round.answers.filter((a) => a.ok).length} />
+        <MergedCard
+          message={round.merged}
+          answerCount={round.answers.filter((a) => a.ok).length}
+          redoing={asking !== null}
+        />
       )}
     </section>
   );
@@ -350,6 +392,9 @@ function AnswerCard({
   durationMs,
   usage,
   onSkip,
+  onReask,
+  asking,
+  reaskBusy,
 }: {
   provider: ProviderId;
   label: string;
@@ -362,6 +407,10 @@ function AnswerCard({
   usage?: Message['usage'];
   /** While it works: stop it and leave it out of the merge (F4). */
   onSkip?: () => void;
+  /** After the round: ask this member again (1.3). */
+  onReask?: () => void;
+  asking?: boolean;
+  reaskBusy?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const long = text.length > 700;
@@ -403,6 +452,18 @@ function AnswerCard({
             className="shrink-0 rounded-lg border border-line-strong bg-panel px-2.5 py-1 text-[12px] font-medium hover:bg-sunken"
           >
             Skip
+          </button>
+        )}
+        {onReask && (
+          <button
+            type="button"
+            onClick={onReask}
+            disabled={reaskBusy}
+            aria-label={`Ask ${label} again`}
+            title="Ask again: its answer and the merged answer are redone"
+            className="shrink-0 rounded-lg border border-line-strong bg-panel px-2 py-1 text-[12px] font-medium hover:bg-sunken disabled:opacity-50"
+          >
+            {asking ? 'Asking…' : 'Ask again'}
           </button>
         )}
       </header>
@@ -504,7 +565,15 @@ function SkippedCard({
   );
 }
 
-function MergedCard({ message, answerCount }: { message: Message; answerCount: number }) {
+function MergedCard({
+  message,
+  answerCount,
+  redoing,
+}: {
+  message: Message;
+  answerCount: number;
+  redoing?: boolean;
+}) {
   const by = message.provider ? seatText(seatOf(message)) : '';
   return (
     <MergedShell
@@ -528,10 +597,14 @@ function MergedCard({ message, answerCount }: { message: Message; answerCount: n
         // A note on how it was merged: who stepped in, or who was skipped (F4).
         <p className="mb-2 text-[12.5px] text-muted">{message.error}</p>
       )}
+      {redoing && <p className="mb-2 text-[12.5px] text-muted">Redoing the merged answer…</p>}
       {message.ok ? (
         <Markdown text={message.content} />
       ) : (
         <ErrorBox text={message.error ?? 'No council answer'} />
+      )}
+      {message.ok && message.points && message.points.length > 0 && (
+        <Agreement points={message.points} members={answerCount} />
       )}
     </MergedShell>
   );
@@ -579,5 +652,34 @@ function LiveMerge({
         <Thinking label={active ? 'Merging answers' : 'Waiting for answers'} />
       )}
     </MergedShell>
+  );
+}
+
+/** The merged answer's main points, and how many members agree with each (1.3). */
+function Agreement({ points, members }: { points: AgreementPoint[]; members: number }) {
+  return (
+    <section aria-label="Agreement" className="mt-4 border-t border-line pt-3">
+      <h3 className="mb-2 text-[12.5px] font-semibold text-muted">Agreement</h3>
+      <ul className="flex flex-col gap-1.5">
+        {points.map((p) => {
+          const total = Math.max(members, p.agree.length + p.disagree.length);
+          return (
+            <li key={p.point} className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+              <span
+                className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold ${
+                  p.disagree.length ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'
+                }`}
+              >
+                {p.agree.length} of {total} agree
+              </span>
+              <span className="min-w-0">{p.point}</span>
+              {p.disagree.length > 0 && (
+                <span className="text-[12px] text-faint">· not {p.disagree.join(', ')}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

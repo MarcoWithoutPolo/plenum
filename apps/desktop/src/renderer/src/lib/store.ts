@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AgentEvent, Message, ProviderId, Seat, Thread } from '@plenum/shared';
+import type { AgentEvent, Attachment, Message, ProviderId, Seat, Thread } from '@plenum/shared';
 import { firstPreferred, preferred, shortName } from '@plenum/shared';
 import type { ProviderInfo, QuotaInfo, RunUpdate, ThreadDetail } from '../../../shared/api';
 import { api, newRequestId } from './api';
@@ -85,12 +85,18 @@ interface State {
    */
   screenSeq: number;
   open(screen: Screen): void;
-  sendChat(threadId: string | undefined, text: string, seat: Seat): Promise<void>;
+  sendChat(
+    threadId: string | undefined,
+    text: string,
+    seat: Seat,
+    attachments?: Attachment[],
+  ): Promise<void>;
   askCouncil(
     threadId: string | undefined,
     question: string,
     members: Seat[],
     synthesizer: Seat,
+    attachments?: Attachment[],
   ): Promise<void>;
   cancel(requestId: string): void;
   /** Council (F4): stop one member of a running round, or merge what came back now. */
@@ -184,7 +190,7 @@ export const useApp = create<State>((set, get) => ({
     if ('threadId' in screen && screen.threadId) settle(get().loadThread(screen.threadId));
   },
 
-  async sendChat(threadId, text, seat) {
+  async sendChat(threadId, text, seat, attachments = []) {
     const requestId = newRequestId();
     stopped.delete(requestId);
     let key = threadId ?? NEW;
@@ -216,7 +222,7 @@ export const useApp = create<State>((set, get) => ({
       }
       // Stop pressed while the chat was being created (U10): nothing is sent.
       if (stopped.has(requestId)) return;
-      await api().chat.send({ requestId, threadId: id, text, seat });
+      await api().chat.send({ requestId, threadId: id, text, seat, attachments });
       await get().loadThread(id);
     } catch (err) {
       get().showToast('error', errorText(err));
@@ -230,7 +236,7 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
-  async askCouncil(threadId, question, members, synthesizer) {
+  async askCouncil(threadId, question, members, synthesizer, attachments = []) {
     const requestId = newRequestId();
     const key = threadId ?? NEW;
     const labels = labelSeats(members);
@@ -256,6 +262,7 @@ export const useApp = create<State>((set, get) => ({
         question,
         members,
         synthesizer,
+        attachments,
         ...(threadId && { threadId }),
       });
       set((s) => ({

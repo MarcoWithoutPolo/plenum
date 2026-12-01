@@ -90,15 +90,18 @@ export const WireId = z.string().regex(/^[\w-]{1,100}$/, 'Invalid id');
 export const ChatSendInput = z.object({
   requestId: WireId,
   threadId: WireId,
-  text: z.string().min(1).max(200_000),
+  text: z.string().max(200_000),
   seat: Seat,
+  /** 1.3: saved with attachments.save; the main process checks each is one it saved. */
+  attachments: z.array(Attachment).max(8).default([]),
 });
 
 /** What the window sends to ask a council (checked in the main process, U26). */
 export const CouncilAskInput = z.object({
   requestId: WireId,
-  question: z.string().min(1).max(200_000),
+  question: z.string().max(200_000),
   members: z.array(Seat).min(1).max(12),
   synthesizer: Seat,
   threadId: WireId.optional(),
+  attachments: z.array(Attachment).max(8).default([]),
 });

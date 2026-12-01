@@ -35,11 +35,17 @@ const api: PlenumApi = {
   chat: {
     create: (seat) => invoke(IPC.chatCreate, seat),
     send: (input) => invoke(IPC.chatSend, input),
+    exportMarkdown: (threadId) => invoke(IPC.chatExport, threadId),
   },
+  attachments: {
+    save: (name, data) => invoke(IPC.attachmentsSave, name, data),
+  },
+  search: (query) => invoke(IPC.search, query),
   council: {
     ask: (input) => invoke(IPC.councilAsk, input),
     skip: (requestId, index) => invoke(IPC.councilSkip, requestId, index),
     mergeNow: (requestId) => invoke(IPC.councilMergeNow, requestId),
+    reask: (requestId, messageId) => invoke(IPC.councilReask, requestId, messageId),
   },
   runs: {
     cancel: (requestId) => invoke(IPC.runsCancel, requestId),
@@ -69,6 +75,7 @@ const api: PlenumApi = {
     dismissSteering: (messageId) => invoke(IPC.projectsDismissSteering, messageId),
     preview: (projectId, taskId) => invoke(IPC.projectsPreview, projectId, taskId),
     makeFull: (projectId) => invoke(IPC.projectsMakeFull, projectId),
+    exportMarkdown: (projectId) => invoke(IPC.projectsExport, projectId),
     allowPreview: (projectId, command, taskId) =>
       invoke(IPC.projectsAllowPreview, projectId, command, taskId),
     stopPreview: (projectId, taskId) => invoke(IPC.projectsStopPreview, projectId, taskId),

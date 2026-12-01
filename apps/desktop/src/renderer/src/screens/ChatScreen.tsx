@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Plug, TriangleAlert } from 'lucide-react';
-import type { Message, Seat } from '@plenum/shared';
-import { Composer } from '@/components/Composer';
+import { ArrowLeftRight, Download, Plug, TriangleAlert } from 'lucide-react';
+import type { Attachment, Message, Seat } from '@plenum/shared';
+import { AttachedList, Composer } from '@/components/Composer';
+import { api } from '@/lib/api';
 import { Markdown } from '@/components/Markdown';
 import { SeatPicker } from '@/components/SeatPicker';
 import { EffortTag, UsageMeta } from '@/components/UsageMeta';
@@ -9,6 +10,7 @@ import { Button, ProviderDot, Thinking } from '@/components/bits';
 import {
   NEW,
   defaultSeat,
+  errorText,
   providerName,
   readyProviders,
   seatOf,
@@ -50,8 +52,8 @@ export function ChatScreen({ threadId }: { threadId?: string }) {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages.length, live?.text, live?.status]);
 
-  const send = (text: string) => {
-    if (seat) settle(sendChat(threadId, text, seat));
+  const send = (text: string, attachments: Attachment[]) => {
+    if (seat) settle(sendChat(threadId, text, seat, attachments));
   };
 
   const composer = (
@@ -73,6 +75,7 @@ export function ChatScreen({ threadId }: { threadId?: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="drag flex h-10 shrink-0 items-center gap-3 border-b border-transparent px-6">
         <h1 className="truncate text-[13.5px] font-medium text-muted">{thread?.title ?? ''}</h1>
+        {thread && messages.length > 0 && <ExportButton threadId={thread.id} />}
       </header>
 
       {isEmpty ? (
@@ -130,7 +133,11 @@ function MessageList({ messages }: { messages: Message[] }) {
       {items.map(({ m, switched }) => (
         <div key={m.id} className="flex flex-col gap-6">
           {switched && m.provider && <SwitchMarker name={providerName(m.provider)} />}
-          {m.role === 'user' ? <UserBubble text={m.content} /> : <AssistantMessage message={m} />}
+          {m.role === 'user' ? (
+            <UserBubble text={m.content} files={m.attachments} />
+          ) : (
+            <AssistantMessage message={m} />
+          )}
         </div>
       ))}
     </>
@@ -148,13 +155,39 @@ function SwitchMarker({ name }: { name: string }) {
   );
 }
 
-function UserBubble({ text }: { text: string }) {
+function UserBubble({ text, files = [] }: { text: string; files?: Attachment[] }) {
   return (
-    <div className="flex justify-end">
-      <div className="selectable max-w-[82%] rounded-2xl rounded-br-md bg-sunken px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap">
-        {text}
-      </div>
+    <div className="flex flex-col items-end">
+      {text && (
+        <div className="selectable max-w-[82%] rounded-2xl rounded-br-md bg-sunken px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap">
+          {text}
+        </div>
+      )}
+      <AttachedList files={files} />
     </div>
+  );
+}
+
+/** Export a chat or council as Markdown (1.3). */
+export function ExportButton({ threadId }: { threadId: string }) {
+  const toast = useApp((s) => s.showToast);
+  return (
+    <button
+      type="button"
+      title="Export as Markdown"
+      aria-label="Export as Markdown"
+      onClick={async () => {
+        try {
+          const r = await api().chat.exportMarkdown(threadId);
+          if (r) toast('info', `Saved to ${r.path}`);
+        } catch (err) {
+          toast('error', errorText(err));
+        }
+      }}
+      className="no-drag ml-auto grid size-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-sunken hover:text-ink"
+    >
+      <Download className="size-3.5" />
+    </button>
   );
 }
 

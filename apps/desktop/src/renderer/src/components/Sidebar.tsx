@@ -6,6 +6,7 @@ import {
   MessageSquarePlus,
   MessagesSquare,
   Plug,
+  Search,
   Settings,
   Trash2,
   Users,
@@ -15,6 +16,7 @@ import { pendingApprovalCount, useProjects } from '@/lib/projects';
 import { useApp } from '@/lib/store';
 import { api } from '@/lib/api';
 import { settle } from '@/lib/settle';
+import { SHOW_PALETTE } from '@/lib/events';
 import { ProviderDot, timeAgo } from './bits';
 
 export function Sidebar() {
@@ -38,6 +40,18 @@ export function Sidebar() {
       >
         <Logo />
         <span className="text-[13.5px] font-semibold tracking-tight">Plenum</span>
+      </div>
+
+      <div className="px-2.5 pt-2">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event(SHOW_PALETTE))}
+          className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-panel px-2.5 text-left text-[12.5px] text-faint hover:text-ink"
+        >
+          <Search className="size-3.5" aria-hidden />
+          <span className="flex-1">Search</span>
+          <kbd className="text-[11px]">{api().platform === 'darwin' ? '⌘K' : 'Ctrl+K'}</kbd>
+        </button>
       </div>
 
       <div className="flex flex-col gap-0.5 px-2.5 pt-2">

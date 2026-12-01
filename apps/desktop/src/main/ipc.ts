@@ -1,10 +1,13 @@
-import { dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import {
   ChatSendInput,
   CouncilAskInput,
   PROVIDERS as REGISTRY,
   Seat,
   WireId,
+  type Attachment,
   type ProviderId,
 } from '@plenum/shared';
 import {
@@ -12,8 +15,11 @@ import {
   INSTALL_PACKAGES,
   LocalAdapter,
   activeLimits,
+  isSavedAttachment,
   runCommand,
+  saveAttachment,
   streamProcess,
+  threadMarkdown,
   type Engine,
 } from '@plenum/core';
 import { demoFailure, demoSignIn } from './demo.js';
@@ -232,6 +238,7 @@ export function registerIpc(engine: Engine, getWindow: () => BrowserWindow | nul
     const run = track(input.requestId);
     try {
       const { thread, user, reply } = await engine.chat.send(input.threadId, input.text, {
+        ...(input.attachments.length && { attachments: savedOnly(input.attachments) }),
         provider: input.seat.provider,
         model: input.seat.model ?? null,
         effort: input.seat.effort ?? null,
@@ -253,6 +260,7 @@ export function registerIpc(engine: Engine, getWindow: () => BrowserWindow | nul
     const mergeAfter = engine.store.settings.get().council.mergeAfterMinutes;
     try {
       const result = await engine.council.ask(input.question, {
+        ...(input.attachments.length && { attachments: savedOnly(input.attachments) }),
         members: input.members,
         synthesizer: input.synthesizer,
         signal: run.signal,
@@ -292,6 +300,55 @@ export function registerIpc(engine: Engine, getWindow: () => BrowserWindow | nul
     }
   });
 
+  // 1.3: only files Plenum saved itself can go with a message, never any path on the disk.
+  const savedOnly = (list: Attachment[]) => {
+    for (const a of list)
+      if (!isSavedAttachment(engine.home, a.path)) throw new Error(`Not an attachment: ${a.name}`);
+    return list;
+  };
+  handle(IPC.attachmentsSave, (name: unknown, data: unknown) => {
+    if (typeof name !== 'string' || !(data instanceof Uint8Array))
+      throw new Error('Invalid attachment');
+    return saveAttachment(engine.home, name, data);
+  });
+  handle(IPC.search, (query: unknown) =>
+    typeof query === 'string' ? engine.store.search(query.slice(0, 200)) : [],
+  );
+  handle(IPC.chatExport, async (threadId: unknown) => {
+    const thread = engine.store.getThread(WireId.parse(threadId));
+    if (!thread) throw new Error('No such chat');
+    const target = await saveMarkdown(thread.title);
+    if (!target) return null;
+    writeFileSync(target, threadMarkdown(engine.store, thread.id));
+    return { path: target };
+  });
+  handle(IPC.councilReask, async (requestId: unknown, messageId: unknown) => {
+    const id = WireId.parse(requestId);
+    const run = track(id);
+    try {
+      await engine.council.reask(WireId.parse(messageId), {
+        signal: run.signal,
+        onEvent: (u) =>
+          update(
+            u.phase === 'member'
+              ? {
+                  requestId: id,
+                  kind: 'member',
+                  index: u.index,
+                  label: u.label,
+                  seat: u.seat,
+                  event: u.event,
+                }
+              : u.phase === 'synthesis'
+                ? { requestId: id, kind: 'synthesis', seat: u.seat, event: u.event }
+                : { requestId: id, kind: 'skipped', index: u.index, reason: u.reason },
+          ),
+      });
+    } finally {
+      run.done();
+    }
+  });
+
   // Skip and Merge now while a round runs (F4); both do nothing once it's over.
   handle(IPC.councilSkip, (requestId: unknown, index: unknown) => {
     if (typeof index !== 'number' || !Number.isInteger(index)) throw new Error('Invalid member');
@@ -308,4 +365,22 @@ export function registerIpc(engine: Engine, getWindow: () => BrowserWindow | nul
   handle(IPC.openExternal, async (url: string) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) await shell.openExternal(url);
   });
+}
+
+/** Where to save a Markdown export: a save dialog, or the e2e target in demo runs. */
+export async function saveMarkdown(title: string): Promise<string | undefined> {
+  if (process.env.PLENUM_DEMO === '1' && process.env.PLENUM_E2E_SAVE)
+    return process.env.PLENUM_E2E_SAVE;
+  const name = `${
+    title
+      .replace(/[^\w\- ]+/g, '')
+      .trim()
+      .slice(0, 60) || 'plenum'
+  }.md`;
+  const { filePath } = await dialog.showSaveDialog({
+    title: 'Export as Markdown',
+    defaultPath: join(app.getPath('documents'), name),
+    filters: [{ name: 'Markdown', extensions: ['md'] }],
+  });
+  return filePath || undefined;
 }

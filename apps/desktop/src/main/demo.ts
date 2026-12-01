@@ -437,6 +437,27 @@ export function demoAdapters(): Adapter[] {
         '',
         '**Where they differ**',
         '- Codex would add a version number to the file now, to make later changes easy; the others would wait until a change needs it.',
+        '',
+        'POINTS',
+        JSON.stringify({
+          points: [
+            {
+              point: 'One JSON file in the app data folder',
+              agree: ['Claude', 'Codex', 'Antigravity'],
+              disagree: [],
+            },
+            {
+              point: 'Write it atomically',
+              agree: ['Claude', 'Codex', 'Antigravity'],
+              disagree: [],
+            },
+            {
+              point: 'A version field from day one',
+              agree: ['Codex'],
+              disagree: ['Claude', 'Antigravity'],
+            },
+          ],
+        }),
       ].join('\n');
     }
     const question = req.prompt.split('\n').filter(Boolean).at(-1) ?? '';
