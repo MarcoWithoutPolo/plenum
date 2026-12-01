@@ -136,9 +136,9 @@ const SIZES = [
 ];
 
 test('typing in the New project wizard is never interrupted', async () => {
-  await page.getByRole('button', { name: /^Projects/ }).click();
-  await page.getByRole('button', { name: 'New project' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await page.getByRole('button', { name: /^Relay/ }).click();
+  await page.getByRole('button', { name: 'New with lanes' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New with lanes' });
   await dialog.getByRole('button', { name: 'Choose a folder' }).click();
   await expect(dialog.getByLabel('Ready')).toBeVisible();
   await dialog.getByRole('button', { name: 'Next' }).click();
@@ -157,7 +157,7 @@ test('typing in the New project wizard is never interrupted', async () => {
 });
 
 test('Escape in a picker inside the wizard closes only the picker', async () => {
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('dialog', { name: 'New with lanes' });
   const trigger = dialog.locator('[aria-haspopup="dialog"]:visible').first();
   await trigger.click();
   const popover = page.locator(`[id="${await trigger.getAttribute('aria-controls')}"]`);
@@ -173,13 +173,16 @@ test('Escape in a picker inside the wizard closes only the picker', async () => 
 for (const size of SIZES) {
   test(`every picker in the wizard is fully shown at ${size.width}×${size.height}`, async () => {
     await page.setViewportSize(size);
-    await checkPickers(page.getByRole('dialog', { name: 'New project' }), `wizard ${size.width}`);
+    await checkPickers(
+      page.getByRole('dialog', { name: 'New with lanes' }),
+      `wizard ${size.width}`,
+    );
   });
 }
 
 test('typing in Add a task while the project runs is never interrupted', async () => {
   await page.setViewportSize({ width: 1320, height: 860 });
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('dialog', { name: 'New with lanes' });
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 30_000 });
   await expect(dialog).toBeHidden();
@@ -214,9 +217,9 @@ for (const size of SIZES) {
 
 test('a menu stays attached to its button while the dialog behind it scrolls (U27)', async () => {
   await page.setViewportSize({ width: 900, height: 600 });
-  await page.getByRole('button', { name: /^Projects/ }).click();
-  await page.getByRole('button', { name: 'New project' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await page.getByRole('button', { name: /^Relay/ }).click();
+  await page.getByRole('button', { name: 'New with lanes' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New with lanes' });
   const choose = dialog.getByRole('button', { name: 'Choose a folder' });
   if (await choose.isVisible()) {
     await choose.click();

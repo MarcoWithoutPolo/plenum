@@ -70,7 +70,7 @@ export function Sidebar() {
         />
         <NavButton
           icon={<FolderKanban className="size-4" />}
-          label="Projects"
+          label="Relay"
           active={screen.name === 'projects'}
           onClick={() => open({ name: 'projects' })}
           trailing={

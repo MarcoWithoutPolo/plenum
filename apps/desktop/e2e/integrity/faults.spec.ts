@@ -89,9 +89,9 @@ test('finishing a council never pulls you away from another screen (U5)', async 
 });
 
 test('a project that fails to start says so, and Start works again (U11)', async () => {
-  await page.getByRole('button', { name: /^Projects/ }).click();
-  await page.getByRole('button', { name: 'New project' }).first().click();
-  const wizard = page.getByRole('dialog', { name: 'New project' });
+  await page.getByRole('button', { name: /^Relay/ }).click();
+  await page.getByRole('button', { name: 'New with lanes' }).first().click();
+  const wizard = page.getByRole('dialog', { name: 'New with lanes' });
   await wizard.getByRole('button', { name: 'Choose a folder' }).click();
   await expect(wizard.getByLabel('Ready')).toBeVisible();
   await wizard.getByRole('button', { name: 'Next' }).click();

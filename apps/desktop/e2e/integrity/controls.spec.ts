@@ -35,12 +35,12 @@ const SCREENS: Screen[] = [
   { name: 'accounts', data: 'normal', open: nav(/^Accounts/) },
   { name: 'chat', data: 'normal', open: nav('New chat') },
   { name: 'council', data: 'normal', open: nav('Ask the council') },
-  { name: 'projects', data: 'stress', open: nav(/^Projects/) },
+  { name: 'projects', data: 'stress', open: nav(/^Relay/) },
   {
     name: 'project',
     data: 'stress',
     open: async (page) => {
-      await nav(/^Projects/)(page);
+      await nav(/^Relay/)(page);
       await page
         .getByRole('button', { name: /very long name/ })
         .first()

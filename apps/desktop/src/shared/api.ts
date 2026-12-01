@@ -1,4 +1,4 @@
-import type { AppSettings, SteeringMessage } from '@plenum/shared';
+import type { AppSettings, RelayMessage, SteeringMessage } from '@plenum/shared';
 import type {
   PreviewResult,
   ProjectReport,
@@ -122,6 +122,25 @@ export interface ProjectSummary {
   /** What's waiting on you, by kind: a question isn't "ready to merge" (U6). */
   waiting: { questions: number; requests: number; merges: number };
   lastEvent: BrainEvent | null;
+}
+
+/** A new relay (1.5): a folder, your first message, and how it runs. */
+export interface NewRelayInput {
+  repoPath: string;
+  message: string;
+  order?: Seat[];
+  checker?: 'auto' | Seat | null;
+  tests?: boolean;
+  permissions?: Permissions;
+}
+
+export interface RelayOptionsPatch {
+  order?: Seat[];
+  checker?: 'auto' | Seat | null;
+  tests?: boolean;
+  goBack?: boolean;
+  /** Who works now: a switch, noted in the thread. */
+  current?: Seat;
 }
 
 export interface ProjectDetail {
@@ -438,6 +457,29 @@ export interface PlenumApi {
     /** Every brain event, as it happens, for every project. */
     onEvent(listener: (event: BrainEvent) => void): () => void;
   };
+  /** 1.5: relays. A relay is a project with mode 'relay'; projects.get/stop/remove work on it. */
+  relay: {
+    create(input: NewRelayInput): Promise<Project>;
+    messages(projectId: string): Promise<RelayMessage[]>;
+    /** Your message; the current AI (or the next with usage) picks it up. */
+    send(projectId: string, text: string): Promise<RelayMessage>;
+    /** The outside checker, now. */
+    check(projectId: string): Promise<void>;
+    /** Send the notes you picked (edited text wins); the rest are dismissed. */
+    sendNotes(
+      projectId: string,
+      checkerId: number,
+      picks: { id: string; text?: string }[],
+    ): Promise<RelayMessage>;
+    dismissNotes(projectId: string, checkerId: number): Promise<void>;
+    /** Back to an earlier entry: the branch and the thread go back with it. */
+    rewind(projectId: string, messageId: number): Promise<void>;
+    /** The bar under the message box: who works, the order, the checker, tests. */
+    options(projectId: string, patch: RelayOptionsPatch): Promise<Project>;
+    /** Ask to take the relay's work into your branch (the usual approval). */
+    apply(projectId: string): Promise<Approval>;
+    onMessage(listener: (message: RelayMessage) => void): () => void;
+  };
   decisions: {
     add(projectId: string, question: string, answer: string): Promise<ProjectDecision>;
     /** Promote an assumption to a decision. */
@@ -573,6 +615,16 @@ export const IPC = {
   projectsRemove: 'projects:remove',
   projectsTaskChanges: 'projects:task-changes',
   projectsEvent: 'projects:event',
+  relayCreate: 'relay:create',
+  relayMessages: 'relay:messages',
+  relaySend: 'relay:send',
+  relayCheck: 'relay:check',
+  relaySendNotes: 'relay:send-notes',
+  relayDismissNotes: 'relay:dismiss-notes',
+  relayRewind: 'relay:rewind',
+  relayOptions: 'relay:options',
+  relayApply: 'relay:apply',
+  relayMessage: 'relay:message',
   projectsInspectFolder: 'projects:inspect-folder',
   projectsSetUpGit: 'projects:set-up-git',
   projectsCreateFolder: 'projects:create-folder',

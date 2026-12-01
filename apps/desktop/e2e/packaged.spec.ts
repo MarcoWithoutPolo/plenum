@@ -30,7 +30,7 @@ test('the packaged app opens, shows every screen and answers a chat', async () =
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewportSize({ width: 1320, height: 860 });
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
-    for (const screen of ['Projects', 'Inbox', 'Usage', 'Accounts', 'Settings']) {
+    for (const screen of ['Relay', 'Inbox', 'Usage', 'Accounts', 'Settings']) {
       await page
         .getByRole('button', { name: new RegExp(`^${screen}`) })
         .first()

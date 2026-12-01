@@ -100,9 +100,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByText('Cursor (demo) here.')).toBeVisible();
 
       // The team editor shows three AIs per role, then "+N more".
-      await page.getByRole('button', { name: /^Projects/ }).click();
-      await page.getByRole('button', { name: 'New project' }).click();
-      const wizard = page.getByRole('dialog', { name: 'New project' });
+      await page.getByRole('button', { name: /^Relay/ }).click();
+      await page.getByRole('button', { name: 'New with lanes' }).click();
+      const wizard = page.getByRole('dialog', { name: 'New with lanes' });
       await wizard.getByRole('button', { name: 'Choose a folder' }).click();
       await expect(wizard.getByLabel('Ready')).toBeVisible();
       await wizard.getByRole('button', { name: 'Next' }).click();

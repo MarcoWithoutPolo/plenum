@@ -36,9 +36,9 @@ test('stop and skip a building task; Pause everything off resumes at once', asyn
   try {
     await page.setViewportSize({ width: 1320, height: 860 });
     const sidebar = page.getByRole('complementary');
-    await sidebar.getByRole('button', { name: /^Projects/ }).click();
-    await page.getByRole('button', { name: 'New project' }).click();
-    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await sidebar.getByRole('button', { name: /^Relay/ }).click();
+    await page.getByRole('button', { name: 'New with lanes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New with lanes' });
     await dialog.getByRole('button', { name: 'Choose a folder' }).click();
     await expect(dialog.getByLabel('Ready')).toBeVisible();
     await dialog.getByRole('button', { name: 'Next' }).click();
@@ -66,7 +66,7 @@ test('stop and skip a building task; Pause everything off resumes at once', asyn
     await expect(pause).toBeEnabled();
     await pause.check({ force: true });
     await expect(pause).toBeChecked();
-    await sidebar.getByRole('button', { name: /^Projects/ }).click();
+    await sidebar.getByRole('button', { name: /^Relay/ }).click();
     await page
       .getByRole('button', { name: /^plenum-e2e-loose-/ })
       .first()
@@ -80,7 +80,7 @@ test('stop and skip a building task; Pause everything off resumes at once', asyn
     await pause.uncheck({ force: true });
     await expect(pause).not.toBeChecked();
     const off = Date.now();
-    await sidebar.getByRole('button', { name: /^Projects/ }).click();
+    await sidebar.getByRole('button', { name: /^Relay/ }).click();
     await page
       .getByRole('button', { name: /^plenum-e2e-loose-/ })
       .first()

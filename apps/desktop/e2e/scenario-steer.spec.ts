@@ -140,7 +140,7 @@ test('scenario 8: two projects, lanes, steering, quiet hours, pause, notificatio
     await api('projects.start', a.id);
     await page
       .getByRole('complementary')
-      .getByRole('button', { name: /^Projects/ })
+      .getByRole('button', { name: /^Relay/ })
       .click();
     await page
       .getByRole('button', { name: new RegExp(a.name) })
@@ -244,7 +244,7 @@ test('scenario 8: two projects, lanes, steering, quiet hours, pause, notificatio
     await shot('settings-quiet');
     await page
       .getByRole('complementary')
-      .getByRole('button', { name: /^Projects/ })
+      .getByRole('button', { name: /^Relay/ })
       .click();
     await page.waitForTimeout(4 * 60_000);
     const quietStarts = eventsSince([a.id, b.id], quietAt + 5_000).filter(
@@ -332,7 +332,7 @@ test('scenario 8: two projects, lanes, steering, quiet hours, pause, notificatio
     for (const p of [a, b]) {
       await page
         .getByRole('complementary')
-        .getByRole('button', { name: /^Projects/ })
+        .getByRole('button', { name: /^Relay/ })
         .click();
       await page
         .getByRole('button', { name: new RegExp(p.name) })

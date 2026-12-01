@@ -232,7 +232,10 @@ export class Relay {
         const why = result.rateLimited
           ? `${seatLabel(seat)} ran out of usage (${shortReason(result.rateLimited.message) || 'usage limit'})`
           : `${seatLabel(seat)} went quiet and was stopped`;
-        const next = this.opts.governor.pick(nextSeats(order, seat, this.options().goBack));
+        const chosen = this.switchedDuring(seat);
+        const next = chosen
+          ? { seat: chosen }
+          : this.opts.governor.pick(nextSeats(order, seat, this.options().goBack));
         this.handover = { from: seat, reason: why, steps: result.steps };
         this.add({
           kind: 'handover',
@@ -266,14 +269,22 @@ export class Relay {
         data: { files: result.files, steps: result.steps, ...(progress && { progress }) },
         checkpoint,
       });
+      // You picked someone else while it worked: they take the next turn, from the brief.
+      const chosen = this.switchedDuring(seat);
       this.setOptions({
-        current: seat,
-        session: result.sessionId ?? null,
+        current: chosen ?? seat,
+        session: chosen ? null : (result.sessionId ?? null),
         ...(progress && { progress }),
       });
       await this.afterTurn(checkpoint !== null && checkpoint !== before, progress);
       return undefined;
     }
+  }
+
+  /** The AI you switched to while `seat` was working, if you did. */
+  private switchedDuring(seat: Seat): Seat | undefined {
+    const now = this.options().current;
+    return now && !sameSeat(now, seat) ? now : undefined;
   }
 
   /** One CLI run in the relay's branch, with the steps it took and the files it touched. */
@@ -436,7 +447,14 @@ export class Relay {
       });
     }
     const finished = progress?.length && progress.every((s) => s.done);
-    if (finished && relay.checker && changed) await this.check();
+    if (
+      finished &&
+      relay.checker &&
+      changed &&
+      !checkedSinceYourRequest(this.store.relay.list(this.projectId))
+    ) {
+      await this.check();
+    }
   }
 
   /** The outside checker's sweep: notes on everything the relay changed. */
@@ -603,6 +621,19 @@ function restoreHandover(messages: RelayMessage[]): Handover | undefined {
   const d = (last.data ?? {}) as { from?: Seat; reason?: string; steps?: string[] };
   if (!d.from || d.reason === 'switched') return undefined;
   return { from: d.from, reason: d.reason ?? 'it stopped', steps: d.steps ?? [] };
+}
+
+/**
+ * Has the checker swept since the last request you wrote yourself? Notes you sent don't count as
+ * a new request: after their fix, Check now checks again, so the sweep never runs in a loop.
+ */
+export function checkedSinceYourRequest(messages: RelayMessage[]): boolean {
+  const live = messages.filter((m) => !m.rewound);
+  const asked = live.filter(
+    (m) => m.kind === 'you' && !(m.data as { fromNotes?: number } | null)?.fromNotes,
+  );
+  const lastAsk = asked.at(-1)?.id ?? 0;
+  return live.some((m) => m.kind === 'checker' && m.id > lastAsk);
 }
 
 function lastTests(messages: RelayMessage[]): { ok: boolean; output: string } | undefined {

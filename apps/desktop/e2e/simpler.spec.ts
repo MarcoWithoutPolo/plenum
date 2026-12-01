@@ -57,11 +57,11 @@ const preset = (scope: Locator, name: string) =>
 
 async function openNewProject(): Promise<Locator> {
   await page
-    .getByRole('button', { name: /^Projects/ })
+    .getByRole('button', { name: /^Relay/ })
     .first()
     .click();
-  await page.getByRole('button', { name: 'New project' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await page.getByRole('button', { name: 'New with lanes' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New with lanes' });
   // A dialog closed by accident reopens where it was; a new one starts at Where.
   const goal = dialog.getByRole('textbox', { name: 'Goal' });
   await expect(goal.or(dialog.getByRole('button', { name: 'Choose a folder' }))).toBeVisible();
@@ -133,7 +133,7 @@ test('a short goal that reads like one change is offered as a Quick task', async
 test('Made for and Out of scope (1.2): chosen in settings, shown on the page, with a task for a new target', async () => {
   // The project started in the test above.
   await page
-    .getByRole('button', { name: /^Projects/ })
+    .getByRole('button', { name: /^Relay/ })
     .first()
     .click();
   await page

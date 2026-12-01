@@ -631,7 +631,7 @@ export function NewProjectWizard({
     <Dialog
       open={open}
       onClose={() => onClose()}
-      title="New project"
+      title="New with lanes"
       description="Plenum plans, builds, tests and reviews on its own, on a separate branch."
       width={760}
       footer={footer}
@@ -1177,7 +1177,7 @@ export function NewProjectWizard({
 
 /* ── Where: folder state ─────────────────────────────────────────────── */
 
-function FolderRow({
+export function FolderRow({
   folder,
   busy,
   confirmLarge,

@@ -48,7 +48,7 @@ test('closing the window keeps Plenum in the tray, and the tray opens it again',
     await tray(app, 'choose', 'Pause everything');
     await tray(app, 'choose', 'Open Plenum');
     await expect.poll(() => visible(app)).toEqual([true]);
-    await page.getByRole('button', { name: /^Projects/ }).click();
+    await page.getByRole('button', { name: /^Relay/ }).click();
     await page.getByRole('button', { name: /^Settings/ }).click();
     await expect(page.getByRole('switch', { name: 'Pause everything' })).toBeChecked();
 

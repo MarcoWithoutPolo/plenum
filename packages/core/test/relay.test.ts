@@ -9,6 +9,7 @@ import {
   FakeAdapter,
   Store,
   adapterMap,
+  checkedSinceYourRequest,
   chooseChecker,
   createRelay,
   nextSeats,
@@ -169,6 +170,27 @@ describe('relay pieces', () => {
     expect(chooseChecker({ provider: 'claude' }, ready, worked)[0]!.provider).toBe('claude');
   });
 
+  it('checks by itself once per request you wrote, not after the fix of its own notes', () => {
+    expect(checkedSinceYourRequest([msg({ id: 1, kind: 'you' }), msg({ id: 2, kind: 'ai' })])).toBe(
+      false,
+    );
+    expect(
+      checkedSinceYourRequest([
+        msg({ id: 1, kind: 'you' }),
+        msg({ id: 2, kind: 'checker' }),
+        msg({ id: 3, kind: 'you', data: { fromNotes: 2 } }),
+        msg({ id: 4, kind: 'ai' }),
+      ]),
+    ).toBe(true);
+    expect(
+      checkedSinceYourRequest([
+        msg({ id: 1, kind: 'you' }),
+        msg({ id: 2, kind: 'checker' }),
+        msg({ id: 3, kind: 'you' }),
+      ]),
+    ).toBe(false);
+  });
+
   it('names each relay branch uniquely', () => {
     const a = relayBranch('Landing page for the bakery!');
     expect(a).toMatch(/^plenum\/relay-landing-page-for-the-bakery-[0-9a-f]{4}$/);
@@ -281,6 +303,17 @@ describe('a relay run', () => {
     expect(s.codex.requests.at(-1)!.prompt).toContain('THE CONVERSATION SO FAR');
   });
 
+  it('a switch you make while a turn runs takes the next turn', async () => {
+    const s = await setup();
+    s.manager.start(s.project.id);
+    s.manager.relayOptions(s.project.id, { current: { provider: 'codex' } });
+    await settled(s);
+    expect(s.store.projects.get(s.project.id)!.relay!.current?.provider).toBe('codex');
+    s.manager.relaySend(s.project.id, 'Add the menu');
+    await settled(s);
+    expect(s.store.relay.list(s.project.id).at(-1)!.provider).toBe('codex');
+  });
+
   it('the checker sweeps the change, and only the notes you pick go back', async () => {
     const s = await setup();
     s.manager.start(s.project.id);
@@ -343,6 +376,18 @@ describe('a relay run', () => {
     await settled(s);
     const last = s.claude.requests.filter((r) => r.role === 'builder').at(-1)!;
     expect(last.prompt).toContain('THE LAST TEST RUN FAILED');
+  });
+
+  it('exports as Markdown with its thread', async () => {
+    const s = await setup();
+    s.manager.start(s.project.id);
+    await settled(s);
+    const { projectMarkdown } = await import('../src/index.js');
+    const md = projectMarkdown(s.store, s.project.id);
+    expect(md).toContain('## Thread');
+    expect(md).toContain('**You:** Make a landing page with a menu');
+    expect(md).toContain('**Claude:** Wrote the page.');
+    expect(md).not.toContain('## Tasks');
   });
 
   it('Apply asks to merge the relay branch into yours', async () => {

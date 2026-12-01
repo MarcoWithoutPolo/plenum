@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { AppearanceSettings, BrainEvent } from '@plenum/shared';
+import type { AppearanceSettings, BrainEvent, RelayMessage } from '@plenum/shared';
 import { applyLook } from '../shared/look.js';
 import {
   IPC,
@@ -97,6 +97,19 @@ const api: PlenumApi = {
     remove: (id) => invoke(IPC.projectsRemove, id),
     taskChanges: (taskId) => invoke(IPC.projectsTaskChanges, taskId),
     onEvent: (listener) => listen<BrainEvent>(IPC.projectsEvent, listener),
+  },
+  relay: {
+    create: (input) => invoke(IPC.relayCreate, input),
+    messages: (projectId) => invoke(IPC.relayMessages, projectId),
+    send: (projectId, text) => invoke(IPC.relaySend, projectId, text),
+    check: (projectId) => invoke(IPC.relayCheck, projectId),
+    sendNotes: (projectId, checkerId, picks) =>
+      invoke(IPC.relaySendNotes, projectId, checkerId, picks),
+    dismissNotes: (projectId, checkerId) => invoke(IPC.relayDismissNotes, projectId, checkerId),
+    rewind: (projectId, messageId) => invoke(IPC.relayRewind, projectId, messageId),
+    options: (projectId, patch) => invoke(IPC.relayOptions, projectId, patch),
+    apply: (projectId) => invoke(IPC.relayApply, projectId),
+    onMessage: (listener) => listen<RelayMessage>(IPC.relayMessage, listener),
   },
   decisions: {
     add: (projectId, question, answer) => invoke(IPC.decisionsAdd, projectId, question, answer),

@@ -52,9 +52,9 @@ for (const scheme of ['light', 'dark'] as const) {
     const page = await app.firstWindow();
     try {
       await page.setViewportSize({ width: 1320, height: 900 });
-      await page.getByRole('button', { name: /^Projects/ }).click();
-      await page.getByRole('button', { name: 'New project' }).click();
-      const dialog = page.getByRole('dialog', { name: 'New project' });
+      await page.getByRole('button', { name: /^Relay/ }).click();
+      await page.getByRole('button', { name: 'New with lanes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'New with lanes' });
       await dialog.getByRole('button', { name: 'Choose a folder' }).click();
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await dialog.getByRole('button', { name: 'Next' }).click();

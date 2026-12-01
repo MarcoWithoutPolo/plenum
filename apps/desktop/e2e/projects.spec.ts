@@ -84,11 +84,11 @@ test.afterAll(async () => {
 });
 
 test('creates a project in three steps, with the test command guessed', async () => {
-  await page.getByRole('button', { name: /^Projects/ }).click();
-  await expect(page.getByRole('heading', { name: 'Start your first project' })).toBeVisible();
-  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('button', { name: /^Relay/ }).click();
+  await expect(page.getByRole('heading', { name: 'Start your first relay' })).toBeVisible();
+  await page.getByRole('button', { name: 'New with lanes' }).click();
 
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('dialog', { name: 'New with lanes' });
   // A new folder's Location row: the Change button stays on one line beside a long path.
   await dialog.getByRole('radio', { name: /Create a new folder/ }).click();
   const change = dialog.getByRole('button', { name: 'Change', exact: true });

@@ -133,7 +133,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
           onClick={() => open({ name: 'projects' })}
           className="no-drag -ml-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12.5px] font-medium text-muted hover:bg-sunken hover:text-ink"
         >
-          <ChevronLeft className="size-3.5" /> Projects
+          <ChevronLeft className="size-3.5" /> Relay
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">

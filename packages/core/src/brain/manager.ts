@@ -416,6 +416,8 @@ export class BrainManager {
         const queued = this.relayPending.get(project.id);
         this.relayPending.delete(project.id);
         const after = this.ctx.store.projects.get(project.id);
+        // The window hears the run ended (its status changed without an event of its own).
+        if (after && !queued) this.notifyProject(project.id, after.statusReason ?? 'Your turn');
         if (queued && after && after.status !== 'stopped') {
           this.start(project.id, { check: queued.check });
         }

@@ -67,7 +67,7 @@ async function until<T>(what: string, fn: () => T | undefined | false, ms: numbe
 async function goToProject(page: Page, name: string) {
   await page
     .getByRole('complementary')
-    .getByRole('button', { name: /^Projects/ })
+    .getByRole('button', { name: /^Relay/ })
     .click();
   await page
     .getByRole('button', { name: new RegExp(name) })
@@ -155,10 +155,10 @@ test('scenario 6: publish, issue, clone, pull request, CI', async () => {
     // 1. Publish the seed through the app: a create_repo approval you approve.
     await page
       .getByRole('complementary')
-      .getByRole('button', { name: /^Projects/ })
+      .getByRole('button', { name: /^Relay/ })
       .click();
-    await page.getByRole('button', { name: 'New project' }).click();
-    let dialog = page.getByRole('dialog', { name: 'New project' });
+    await page.getByRole('button', { name: 'New with lanes' }).click();
+    let dialog = page.getByRole('dialog', { name: 'New with lanes' });
     await dialog.getByRole('button', { name: 'Choose a folder' }).click();
     await expect(dialog.getByLabel('Ready')).toBeVisible();
     await dialog.getByRole('button', { name: 'Next' }).click();
@@ -215,10 +215,10 @@ test('scenario 6: publish, issue, clone, pull request, CI', async () => {
     // 3. Clone it in the wizard and start from the issue.
     await page
       .getByRole('complementary')
-      .getByRole('button', { name: /^Projects/ })
+      .getByRole('button', { name: /^Relay/ })
       .click();
-    await page.getByRole('button', { name: 'New project' }).click();
-    dialog = page.getByRole('dialog', { name: 'New project' });
+    await page.getByRole('button', { name: 'New with lanes' }).click();
+    dialog = page.getByRole('dialog', { name: 'New with lanes' });
     await dialog.getByRole('radio', { name: /Clone from GitHub/ }).click();
     await dialog.getByRole('textbox', { name: 'Search repositories' }).fill(repoName);
     await dialog.getByRole('option', { name: new RegExp(`${login}/${repoName}`) }).click();

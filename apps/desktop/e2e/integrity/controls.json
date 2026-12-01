@@ -29,7 +29,8 @@
   ],
   "projects": [
     "button: A project with a very long name that goes on and on Supercal",
-    "button: New project"
+    "button: New relay",
+    "button: New with lanes"
   ],
   "project": [
     "button: Actions for Café menu with crème brûlée 🍮 and 日本語のメニュー — pa",
@@ -44,7 +45,7 @@
     "button: Decide for me",
     "button: Kanban board with drag and drop, offline sync, conflict reso",
     "button: Project actions",
-    "button: Projects",
+    "button: Relay",
     "button: Report",
     "button: Resume",
     "button: SupercalifragilisticexpialidociousSupercalifragilisticexpial",

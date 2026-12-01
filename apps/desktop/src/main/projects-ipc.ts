@@ -22,6 +22,7 @@ import {
   builderPermissions,
   clarify,
   createProject,
+  createRelay,
   createProjectFolder,
   defaultProjectsFolder,
   fixFailingCheck,
@@ -62,6 +63,8 @@ import {
   type ApprovalItem,
   type DecideOptions,
   type NewProjectInput,
+  type NewRelayInput,
+  type RelayOptionsPatch,
   type PermissionGaps,
   type TeamInsights,
   type TaskSnapshots,
@@ -789,6 +792,63 @@ export function registerProjectIpc(
       projects: { day: perProject(now - DAY), week: perProject(now - 7 * DAY) },
     };
   });
+  /* ── Relays (1.5) ──────────────────────────────────────────────────── */
+
+  manager.onRelayMessage((message) => send(IPC.relayMessage, message));
+  const seatList = (value: unknown): Seat[] | undefined =>
+    Array.isArray(value) ? value.slice(0, 8).map((s) => Seat.parse(s)) : undefined;
+  const checkerChoice = (value: unknown): 'auto' | Seat | null =>
+    value === null ? null : value === 'auto' ? 'auto' : Seat.parse(value);
+  handle(IPC.relayCreate, async (input: NewRelayInput) => {
+    const ready = await engine.readySeats();
+    const order = seatList(input.order);
+    const project = await createRelay(engine.store, ready, {
+      repoPath: text(input.repoPath, 4096),
+      message: text(input.message),
+      ...(order?.length && { order }),
+      ...(input.checker !== undefined && { checker: checkerChoice(input.checker) }),
+      ...(input.tests !== undefined && { tests: Boolean(input.tests) }),
+      ...(input.permissions && { permissions: checkPermissions(input.permissions) }),
+    });
+    manager.start(project.id);
+    return project;
+  });
+  handle(IPC.relayMessages, (projectId: string) => manager.relayMessages(mustGet(projectId).id));
+  handle(IPC.relaySend, (projectId: string, message: string) =>
+    manager.relaySend(mustGet(projectId).id, text(message)),
+  );
+  handle(IPC.relayCheck, (projectId: string) => manager.relayCheck(mustGet(projectId).id));
+  handle(
+    IPC.relaySendNotes,
+    (projectId: string, checkerId: number, picks: { id: string; text?: string }[]) =>
+      manager.relaySendNotes(
+        mustGet(projectId).id,
+        Number(checkerId),
+        (Array.isArray(picks) ? picks : []).slice(0, 20).map((p) => ({
+          id: text(p?.id, 20),
+          ...(typeof p?.text === 'string' && { text: text(p.text, 2000) }),
+        })),
+      ),
+  );
+  handle(IPC.relayDismissNotes, (projectId: string, checkerId: number) => {
+    manager.relayDismissNotes(mustGet(projectId).id, Number(checkerId));
+  });
+  handle(IPC.relayRewind, async (projectId: string, messageId: number) => {
+    await manager.relayRewind(mustGet(projectId).id, Number(messageId));
+  });
+  handle(IPC.relayOptions, (projectId: string, patch: RelayOptionsPatch) => {
+    const p = (patch ?? {}) as RelayOptionsPatch;
+    const order = seatList(p.order);
+    return manager.relayOptions(mustGet(projectId).id, {
+      ...(order?.length && { order }),
+      ...(p.checker !== undefined && { checker: checkerChoice(p.checker) }),
+      ...(p.tests !== undefined && { tests: Boolean(p.tests) }),
+      ...(p.goBack !== undefined && { goBack: Boolean(p.goBack) }),
+      ...(p.current && { current: Seat.parse(p.current) }),
+    });
+  });
+  handle(IPC.relayApply, (projectId: string) => manager.relayApply(mustGet(projectId).id));
+
   // 1.4: Usage → By project, with each project's name.
   const perProject = (since: number) =>
     engine.store.usage.byProject(since).flatMap((u) => {

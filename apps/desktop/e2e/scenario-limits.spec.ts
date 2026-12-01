@@ -76,10 +76,10 @@ test('scenario 2: Codex at its cap hands off, says so, and can leave the team', 
     await page.setViewportSize({ width: 1320, height: 860 });
     await page
       .getByRole('complementary')
-      .getByRole('button', { name: /^Projects/ })
+      .getByRole('button', { name: /^Relay/ })
       .click();
-    await page.getByRole('button', { name: 'New project' }).click();
-    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await page.getByRole('button', { name: 'New with lanes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New with lanes' });
     await dialog.getByRole('radio', { name: /Create a new folder/ }).click();
     await dialog.getByRole('textbox', { name: 'Folder name' }).fill(name);
     await dialog.getByRole('button', { name: 'Create folder and continue' }).click();

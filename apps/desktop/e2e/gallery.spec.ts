@@ -89,12 +89,12 @@ for (const scheme of ['light', 'dark'] as const) {
 
       await page
         .getByRole('complementary')
-        .getByRole('button', { name: /^Projects/ })
+        .getByRole('button', { name: /^Relay/ })
         .click();
-      await expect(page.getByRole('heading', { name: 'Start your first project' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Start your first relay' })).toBeVisible();
       await shot('projects-empty');
-      await page.getByRole('button', { name: 'New project' }).click();
-      const dialog = page.getByRole('dialog', { name: 'New project' });
+      await page.getByRole('button', { name: 'New with lanes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'New with lanes' });
       await dialog.getByRole('button', { name: 'Choose a folder' }).click();
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await shot('new-project-where');
@@ -127,7 +127,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Answer' }).click();
       await page
         .getByRole('complementary')
-        .getByRole('button', { name: /^Projects/ })
+        .getByRole('button', { name: /^Relay/ })
         .click();
       await page
         .getByRole('button', { name: /greeter/ })
@@ -156,7 +156,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape');
       await page
         .getByRole('complementary')
-        .getByRole('button', { name: /^Projects/ })
+        .getByRole('button', { name: /^Relay/ })
         .click();
       await shot('projects-list');
       await page.getByRole('button', { name: /^Inbox/ }).click();
@@ -206,10 +206,10 @@ for (const scheme of ['light', 'dark'] as const) {
       };
       await page
         .getByRole('complementary')
-        .getByRole('button', { name: /^Projects/ })
+        .getByRole('button', { name: /^Relay/ })
         .click();
-      await page.getByRole('button', { name: 'New project' }).click();
-      const dialog = page.getByRole('dialog', { name: 'New project' });
+      await page.getByRole('button', { name: 'New with lanes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'New with lanes' });
       await dialog.getByRole('button', { name: 'Choose a folder' }).click();
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await dialog.getByRole('button', { name: 'Next' }).click();
@@ -271,10 +271,10 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 1320, height: 860 });
       await page
         .getByRole('complementary')
-        .getByRole('button', { name: /^Projects/ })
+        .getByRole('button', { name: /^Relay/ })
         .click();
-      await page.getByRole('button', { name: 'New project' }).click();
-      const dialog = page.getByRole('dialog', { name: 'New project' });
+      await page.getByRole('button', { name: 'New with lanes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'New with lanes' });
       await dialog.getByRole('button', { name: 'Choose a folder' }).click();
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await dialog.getByRole('button', { name: 'Next' }).click();
@@ -330,10 +330,10 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 1320, height: 860 });
       await page
         .getByRole('complementary')
-        .getByRole('button', { name: /^Projects/ })
+        .getByRole('button', { name: /^Relay/ })
         .click();
-      await page.getByRole('button', { name: 'New project' }).click();
-      const dialog = page.getByRole('dialog', { name: 'New project' });
+      await page.getByRole('button', { name: 'New with lanes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'New with lanes' });
       await dialog.getByRole('button', { name: 'Choose a folder' }).click();
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await dialog.getByRole('button', { name: 'Next' }).click();
@@ -408,10 +408,10 @@ for (const scheme of ['light', 'dark'] as const) {
       };
       await page
         .getByRole('complementary')
-        .getByRole('button', { name: /^Projects/ })
+        .getByRole('button', { name: /^Relay/ })
         .click();
-      await page.getByRole('button', { name: 'New project' }).click();
-      const dialog = page.getByRole('dialog', { name: 'New project' });
+      await page.getByRole('button', { name: 'New with lanes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'New with lanes' });
       await dialog.getByRole('button', { name: 'Choose a folder' }).click();
       await expect(dialog.getByLabel('Ready')).toBeVisible();
       await dialog.getByRole('button', { name: 'Next' }).click();

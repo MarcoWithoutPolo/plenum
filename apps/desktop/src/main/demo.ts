@@ -158,7 +158,85 @@ function asksFirst(req: RunRequest): boolean {
   );
 }
 
+/* ── Relays (1.5) ──────────────────────────────────────────────────── */
+
+/** A relay turn: the prompt carries the PROGRESS rule and the request under NOW. */
+function isRelay(req: RunRequest): boolean {
+  return req.role === 'builder' && req.prompt.includes('PROGRESS\n- [x] a step that is done');
+}
+
+/** What the relay was asked this turn (the text under NOW). */
+function relayRequest(prompt: string): string {
+  // A resumed turn starts with NOW; a briefed one has it after the brief.
+  const at = prompt.startsWith('NOW\n') ? 0 : prompt.lastIndexOf('\nNOW\n') + 1;
+  const rest = at > 0 || prompt.startsWith('NOW\n') ? prompt.slice(at + 4) : prompt;
+  return rest.split('\n\nHOW TO WORK')[0]!.trim();
+}
+
+function relayReply(req: RunRequest): string {
+  const ask = relayRequest(req.prompt).split('\n')[0]!.slice(0, 120);
+  const took = req.prompt.includes('You are taking over work');
+  return [
+    took
+      ? `Picked up where the last AI stopped: checked its notes in relay.md, then finished "${ask}".`
+      : `Done: "${ask}". The notes are in relay.md.`,
+    '',
+    'PROGRESS',
+    '- [x] Read the folder',
+    `- [x] ${ask}`,
+  ].join('\n');
+}
+
+/** The outside checker's notes in the demo: one to fix, one small. */
+const CHECKER_NOTES = JSON.stringify({
+  verdict: 'Does what was asked; one thing to fix before you apply it.',
+  notes: [
+    {
+      severity: 'must',
+      where: 'relay.md:1',
+      text: 'The notes have no heading, so the file reads as a fragment.',
+      fix: 'Start the file with a "# Notes" heading.',
+    },
+    {
+      severity: 'small',
+      where: 'relay.md',
+      text: 'Each line could say who wrote it.',
+      fix: 'Add the AI name after each line.',
+    },
+  ],
+});
+
+function relayAct(req: RunRequest): void {
+  const path = join(req.cwd, 'relay.md');
+  const before = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  const line = relayRequest(req.prompt).split('\n')[0]!.slice(0, 120);
+  const heading =
+    /Start the file with a "# Notes" heading/.test(req.prompt) && !before.startsWith('# Notes');
+  writeFileSync(path, `${heading ? '# Notes\n\n' : ''}${before}- ${line}\n`);
+}
+
+/** PLENUM_DEMO_RELAY_LIMIT=1: Codex runs out partway through its first relay turn. */
+let relayLimitUsed = false;
+function relayLimit(req: RunRequest) {
+  if (process.env.PLENUM_DEMO_RELAY_LIMIT !== '1' || relayLimitUsed || !isRelay(req))
+    return undefined;
+  relayLimitUsed = true;
+  return {
+    message: "You've hit your usage limit. Resets in 2 hours.",
+    resetsAt: Date.now() + 2 * 3_600_000,
+  };
+}
+function relayPartial(req: RunRequest): string[] {
+  if (!isRelay(req)) return [];
+  writeFileSync(join(req.cwd, 'relay.md'), '- (started by Codex, not finished)\n');
+  return ['relay.md'];
+}
+
 function projectReply(req: RunRequest): string | undefined {
+  if (isRelay(req)) return relayReply(req);
+  if (req.role === 'reviewer' && req.prompt.includes('You are the outside checker')) {
+    return CHECKER_NOTES;
+  }
   if (req.prompt.includes('Before any work starts, find out what only the user can decide')) {
     return JSON.stringify({
       questions: [
@@ -261,6 +339,7 @@ function projectReply(req: RunRequest): string | undefined {
 
 async function projectAct(req: RunRequest): Promise<void> {
   if (req.role !== 'builder') return;
+  if (isRelay(req)) return relayAct(req);
   // PLENUM_DEMO_SLOW keeps builders busy long enough to see a project mid-run.
   if (process.env.PLENUM_DEMO_SLOW) {
     const ms = process.env.PLENUM_DEMO_LANES === '1' ? 6000 : 2500;
@@ -515,14 +594,17 @@ export function demoAdapters(): Adapter[] {
         reply: answer('Codex'),
         delayMs: 40,
         act: projectAct,
+        // PLENUM_DEMO_RELAY_LIMIT=1: it runs out partway through its first relay turn (1.5).
+        beforeLimit: relayPartial,
         // PLENUM_DEMO_LIMIT=1: Codex is out of usage, to show limit handling.
-        limitWhen: () =>
-          process.env.PLENUM_DEMO_LIMIT === '1'
+        limitWhen: (req) =>
+          relayLimit(req) ??
+          (process.env.PLENUM_DEMO_LIMIT === '1'
             ? {
                 message:
                   "You've reached your usage limit. It resets at the start of your next billing period.",
               }
-            : undefined,
+            : undefined),
         // PLENUM_DEMO_BREAK=1: Codex's builds crash, to show failure recovery.
         failWhen: (req) =>
           process.env.PLENUM_DEMO_BREAK === '1' && req.role === 'builder'

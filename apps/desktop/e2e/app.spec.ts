@@ -58,6 +58,7 @@ test('runs with a locked-down renderer', async () => {
     'openExternal',
     'platform',
     'projects',
+    'relay',
     'runs',
     'search',
     'settings',

@@ -5,6 +5,7 @@ import { Engine, VERSION, parseSeat, serveMcp } from '@plenum/core';
 import { askCommand } from './ask.js';
 import { chatCommand } from './chat.js';
 import { projectCommand } from './project.js';
+import { relayCommand } from './relay.js';
 import { doctor } from './doctor.js';
 import { showCommand, threadsCommand } from './threads.js';
 
@@ -24,7 +25,11 @@ Commands:
       --thread <id>      follow up on an earlier council
   threads                List recent chats and councils
   show <id>              Print a chat or council
-  project new <repo>     Set up an autonomous project on a git repo
+  relay new <repo> "..." One AI at a time on its own branch; the next carries on when one runs out
+      --use <p,p>        the relay order, e.g. codex,claude (default: your team's builders)
+      --checker <p|auto|off>  the outside checker's sweep when the work is done (default: auto)
+  relay send <id> "..."  Your next message · relay check | show <id> · relay list
+  project new <repo>     Set up a lanes project (plan, parallel tasks, a review per task)
       --goal "..."       what it should achieve (required)
       --test "cmd"       command that must pass after every task, e.g. "npm test"
       --done "..."       how to tell the goal is met
@@ -76,6 +81,7 @@ export async function main(argv: string[]): Promise<number> {
       apply: { type: 'boolean' },
       rounds: { type: 'string' },
       'effort-up': { type: 'boolean' },
+      checker: { type: 'string' },
     },
   });
 
@@ -133,6 +139,14 @@ export async function main(argv: string[]): Promise<number> {
           ...(values.rounds && { rounds: values.rounds }),
           ...(values.use && { use: values.use }),
           ...(values['effort-up'] && { effortUp: true }),
+        });
+      case 'relay':
+      case 'relays':
+        return await relayCommand(engine, {
+          sub: command === 'relays' ? 'list' : rest[0],
+          rest: rest.slice(1),
+          ...(values.use && { use: values.use }),
+          ...(values.checker && { checker: values.checker }),
         });
       case 'mcp':
         // stdout carries the protocol: nothing else may print there.

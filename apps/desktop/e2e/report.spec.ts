@@ -59,11 +59,11 @@ test.afterAll(async () => {
 test('a finished project shows its report, and the export includes it', async () => {
   test.setTimeout(150_000);
   await page
-    .getByRole('button', { name: /^Projects/ })
+    .getByRole('button', { name: /^Relay/ })
     .first()
     .click();
-  await page.getByRole('button', { name: 'New project' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await page.getByRole('button', { name: 'New with lanes' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New with lanes' });
   await dialog.getByRole('button', { name: 'Choose a folder' }).click();
   await expect(dialog.getByLabel('Ready')).toBeVisible();
   await dialog.getByRole('button', { name: 'Next' }).click();

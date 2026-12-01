@@ -101,10 +101,10 @@ test('scenario 4: level 2, then 3 mid-run; checks run only at 3', async () => {
     await page.setViewportSize({ width: 1320, height: 860 });
     await page
       .getByRole('complementary')
-      .getByRole('button', { name: /^Projects/ })
+      .getByRole('button', { name: /^Relay/ })
       .click();
-    await page.getByRole('button', { name: 'New project' }).click();
-    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await page.getByRole('button', { name: 'New with lanes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New with lanes' });
     await dialog.getByRole('button', { name: 'Choose a folder' }).click();
     await expect(dialog.getByLabel('Ready')).toBeVisible();
     await dialog.getByRole('button', { name: 'Next' }).click();

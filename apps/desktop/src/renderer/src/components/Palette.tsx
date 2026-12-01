@@ -84,8 +84,8 @@ export function Palette({ open, onClose }: { open: boolean; onClose: () => void 
       },
       {
         id: 'c:projects',
-        label: 'Projects',
-        detail: 'and New project',
+        label: 'Relay',
+        detail: 'and New relay',
         icon: <FolderKanban className="size-4" />,
         run: to({ name: 'projects' }),
       },

@@ -54,23 +54,23 @@ const SCREENS: Screen[] = [
   { name: 'council', open: nav('Ask the council'), pickers: '[role="group"]' },
   {
     name: 'projects',
-    open: nav(/^Projects/),
+    open: nav(/^Relay/),
     // A project waiting on questions says so, not "Ready to merge" (U6).
     expect: { stress: '40 questions for you' },
   },
   {
     name: 'new project: where',
     open: async (page) => {
-      await nav(/^Projects/)(page);
-      await page.getByRole('button', { name: 'New project' }).first().click();
-      await page.getByRole('dialog', { name: 'New project' }).waitFor();
+      await nav(/^Relay/)(page);
+      await page.getByRole('button', { name: 'New with lanes' }).first().click();
+      await page.getByRole('dialog', { name: 'New with lanes' }).waitFor();
     },
     only: ['normal', 'stress'],
   },
   {
     name: 'new project: what',
     open: async (page) => {
-      const dialog = page.getByRole('dialog', { name: 'New project' });
+      const dialog = page.getByRole('dialog', { name: 'New with lanes' });
       const choose = dialog.getByRole('button', { name: 'Choose a folder' });
       if (await choose.isVisible()) {
         await choose.click();
@@ -85,7 +85,7 @@ const SCREENS: Screen[] = [
   {
     name: 'project',
     open: async (page) => {
-      await nav(/^Projects/)(page);
+      await nav(/^Relay/)(page);
       await page
         .getByRole('link')
         .or(page.getByRole('button', { name: /very long name/ }))

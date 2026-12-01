@@ -125,7 +125,7 @@ export const settled = (id: string) =>
 export async function openProject(page: Page, name: string) {
   await page
     .getByRole('complementary')
-    .getByRole('button', { name: /^Projects/ })
+    .getByRole('button', { name: /^Relay/ })
     .click();
   await page
     .getByRole('button', { name: new RegExp(`^${name}`) })

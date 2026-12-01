@@ -1,4 +1,4 @@
-import type { Message } from '@plenum/shared';
+import type { Message, RelayNote } from '@plenum/shared';
 import { seatLabel } from './chat/transcript.js';
 import { targetsLine } from './preview/targets.js';
 import type { Store } from './store/store.js';
@@ -72,6 +72,25 @@ export function projectMarkdown(store: Store, projectId: string): string {
     lines.push('');
   }
   lines.push(...reportMarkdown(projectReport(store, project.id)));
+  if (project.mode === 'relay') {
+    // 1.5: a relay is its thread, not a task list.
+    lines.push('## Thread', '');
+    for (const m of store.relay.list(project.id)) {
+      if (m.rewound) continue;
+      const who = m.provider ? seatLabel({ provider: m.provider }) : '';
+      if (m.kind === 'you') lines.push(`**You:** ${m.text}`, '');
+      else if (m.kind === 'ai') lines.push(`**${who}:** ${m.text}`, '');
+      else if (m.kind === 'handover') lines.push(`_${m.text}_`, '');
+      else if (m.kind === 'tests' || m.kind === 'error') lines.push(`> ${m.text}`, '');
+      else if (m.kind === 'checker') {
+        const notes = ((m.data as { notes?: RelayNote[] } | null)?.notes ?? []).map(
+          (n) => `- ${n.severity}${n.where ? ` (${n.where})` : ''}: ${n.text} _[${n.state}]_`,
+        );
+        lines.push(`**Checker${who ? ` (${who})` : ''}:** ${m.text}`, ...notes, '');
+      }
+    }
+    return `${lines.join('\n').trimEnd()}\n`;
+  }
   lines.push('## Tasks', '');
   for (const t of tasks) {
     const who = [
