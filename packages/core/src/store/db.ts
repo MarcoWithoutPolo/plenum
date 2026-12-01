@@ -288,6 +288,11 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
     addColumn(db, 'projects', 'quick', 'INTEGER NOT NULL DEFAULT 0');
     addColumn(db, 'projects', 'clarify_pending', 'INTEGER NOT NULL DEFAULT 0');
   },
+  // v21 (1.2): what a project is made for (screens and themes), and what's out of scope.
+  (db) => {
+    addColumn(db, 'projects', 'targets', 'TEXT');
+    addColumn(db, 'projects', 'out_of_scope', "TEXT NOT NULL DEFAULT '[]'");
+  },
 ];
 
 /** ALTER TABLE ADD COLUMN that is safe to run again (a restored or rewound database). */

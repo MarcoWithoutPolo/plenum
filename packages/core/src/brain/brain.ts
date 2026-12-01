@@ -47,6 +47,12 @@ import { linkSignals, type LinkedSignal } from '../signals.js';
 import { taskRisk } from './risk.js';
 import { clarify, type ClarifyResult } from './clarify.js';
 import {
+  changesWhatYouSee,
+  DEFAULT_TARGETS,
+  detectTargets,
+  targetsLine,
+} from '../preview/targets.js';
+import {
   depsInstalled,
   depsPlan,
   installDeps,
@@ -375,12 +381,17 @@ export class Brain {
     this.projects.update(this.projectId, {
       clarifyPending: false,
       ...(!project.doneWhen && found.doneWhen && { doneWhen: found.doneWhen }),
+      ...(!project.targets && found.targets && { targets: found.targets }),
       ...(!project.testCommand &&
         !project.proposedTestCommand &&
         found.testCommand && { proposedTestCommand: found.testCommand }),
     });
     if (!project.doneWhen && found.doneWhen)
       this.log('plan', `Drafted "done when": ${found.doneWhen}`, { provider: seat.provider });
+    if (!project.targets && found.targets)
+      this.log('plan', `Made for: ${targetsLine(found.targets)} (${found.targets.why})`, {
+        provider: seat.provider,
+      });
     // Questions: to the Inbox, or settled now by the project's policy.
     const waiting = new Map<string, string>();
     for (const q of found.questions) {
@@ -1432,6 +1443,18 @@ export class Brain {
     commit: string,
   ): Promise<TaskShots | undefined> {
     if (detectPreview(cwd).kind === 'none') return undefined;
+    // 1.2: a change to logic only (no markup, styles, components or assets) looks the same.
+    if (!changesWhatYouSee(await this.workspace.taskFiles(task.id))) {
+      this.log('verify', 'No change to what you see: no screenshots', { task });
+      return undefined;
+    }
+    // What it's made for, decided once: from the code, else the usual default.
+    if (!project.targets) {
+      const found = detectTargets(this.workspace.integrationPath) ?? detectTargets(cwd);
+      const targets = found ?? DEFAULT_TARGETS;
+      project = this.projects.update(this.projectId, { targets })!;
+      this.log('plan', `Made for: ${targetsLine(targets)} (${targets.why})`, { task });
+    }
     await this.dependencies(project, cwd);
     const shots = await snapshotTask({
       store: this.ctx.store,

@@ -20,6 +20,7 @@ import {
   type Task,
   type TaskStatus,
   IN_FLIGHT,
+  Targets,
 } from '@plenum/shared';
 import { transaction } from './db.js';
 import { newId } from './ids.js';
@@ -65,6 +66,8 @@ export interface NewProject {
   preset?: Project['preset'];
   quick?: boolean;
   clarifyPending?: boolean;
+  targets?: Targets | null;
+  outOfScope?: string[];
 }
 
 type ProjectPatch = Partial<
@@ -91,6 +94,8 @@ type ProjectPatch = Partial<
     | 'preset'
     | 'quick'
     | 'clarifyPending'
+    | 'targets'
+    | 'outOfScope'
   >
 >;
 
@@ -150,6 +155,8 @@ export class ProjectStore {
       preset: input.preset ?? null,
       quick: input.quick ?? false,
       clarifyPending: input.clarifyPending ?? false,
+      targets: input.targets ?? null,
+      outOfScope: cleanScope(input.outOfScope ?? []),
       status: input.draft ? 'draft' : 'idle',
       statusReason: null,
       createdAt: now,
@@ -160,8 +167,9 @@ export class ProjectStore {
         `INSERT INTO projects (id, name, repo_path, goal, done_when, test_command, base_branch,
            integration_branch, routing, max_attempts, retry_strategy, ask_policy, permissions,
            design_direction, github, status, max_parallel, adaptive_team, pages, visual_review,
-           review_effort, preset, quick, clarify_pending, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           review_effort, preset, quick, clarify_pending, targets, out_of_scope, created_at,
+           updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         project.id,
@@ -188,6 +196,8 @@ export class ProjectStore {
         project.preset,
         project.quick ? 1 : 0,
         project.clarifyPending ? 1 : 0,
+        project.targets && JSON.stringify(project.targets),
+        JSON.stringify(project.outOfScope),
         now,
         now,
       );
@@ -231,7 +241,8 @@ export class ProjectStore {
            max_attempts = ?, retry_strategy = ?, ask_policy = ?, permissions = ?,
            design_direction = ?, proposed_test_command = ?, github = ?, max_parallel = ?,
            adaptive_team = ?, preview_command = ?, pages = ?, visual_review = ?, review_effort = ?,
-           preset = ?, quick = ?, clarify_pending = ?, updated_at = ? WHERE id = ?`,
+           preset = ?, quick = ?, clarify_pending = ?, targets = ?, out_of_scope = ?,
+           updated_at = ? WHERE id = ?`,
       )
       .run(
         next.name,
@@ -255,6 +266,8 @@ export class ProjectStore {
         next.preset,
         next.quick ? 1 : 0,
         next.clarifyPending ? 1 : 0,
+        next.targets && JSON.stringify(next.targets),
+        JSON.stringify(cleanScope(next.outOfScope)),
         next.updatedAt,
         id,
       );
@@ -608,11 +621,39 @@ function toProject(r: Row): Project {
       r.preset === 'fast' || r.preset === 'balanced' || r.preset === 'thorough' ? r.preset : null,
     quick: r.quick === 1,
     clarifyPending: r.clarify_pending === 1,
+    targets: parseTargets(r.targets),
+    outOfScope: cleanScope((parse(r.out_of_scope) as string[] | null) ?? []),
     status: r.status as ProjectStatus,
     statusReason: (r.status_reason as string | null) ?? null,
     createdAt: r.created_at as number,
     updatedAt: r.updated_at as number,
   };
+}
+
+/** Up to 12 short out-of-scope items, without blanks or repeats. */
+export function cleanScope(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    const item = String(raw)
+      .trim()
+      .replace(/^[-*•]\s*/, '')
+      .slice(0, 200);
+    if (!item || seen.has(item.toLowerCase())) continue;
+    seen.add(item.toLowerCase());
+    out.push(item);
+    if (out.length === 12) break;
+  }
+  return out;
+}
+
+function parseTargets(v: unknown): Targets | null {
+  try {
+    const parsed = Targets.safeParse(typeof v === 'string' ? JSON.parse(v) : null);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Up to 5 site paths, each starting with "/"; "/" when none are left. */

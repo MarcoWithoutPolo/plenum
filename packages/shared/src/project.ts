@@ -72,6 +72,17 @@ export type GitHubLink = z.infer<typeof GitHubLink>;
  * same: as in the team. light: reviewers at their lightest effort. none: tests decide (the last
  * task and projects without tests are still reviewed). risk (1.1): by each task's risk.
  */
+/** What a web project is made for (1.2): the screens and themes it's built and checked for. */
+export const Targets = z.object({
+  screens: z.array(z.enum(['computer', 'tablet', 'phone'])).min(1),
+  themes: z.array(z.enum(['light', 'dark'])).min(1),
+  /** Where it came from: the code, the planner's suggestion, the default, or you. */
+  source: z.enum(['code', 'planner', 'default', 'you']),
+  /** Why, in words: "a viewport tag and media queries". */
+  why: z.string(),
+});
+export type Targets = z.infer<typeof Targets>;
+
 export const ReviewEffort = z.enum(['same', 'light', 'none', 'risk']);
 export type ReviewEffort = z.infer<typeof ReviewEffort>;
 
@@ -122,6 +133,10 @@ export const Project = z.object({
    * instead of a questions step before Start.
    */
   clarifyPending: z.boolean(),
+  /** 1.2: what it's made for; null until decided (from the code, the planner, or the default). */
+  targets: Targets.nullable(),
+  /** 1.2: what nobody should build ("No login"); every agent sees it. */
+  outOfScope: z.array(z.string()),
   status: ProjectStatus,
   statusReason: z.string().nullable(),
   createdAt: z.number(),

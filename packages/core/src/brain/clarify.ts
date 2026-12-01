@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { Project, Seat, TaskEstimate } from '@plenum/shared';
+import { Targets, type Project, type Seat, type TaskEstimate } from '@plenum/shared';
 import { collect } from '../collect.js';
 import { recordUsage, type EngineContext } from '../chat/service.js';
 import { seatLabel } from '../chat/transcript.js';
@@ -32,6 +32,8 @@ export interface ClarifyResult {
   testCommand?: string;
   /** Drafted from the goal when the project has none (1.1). */
   doneWhen?: string;
+  /** For a web page or app, what it's made for, suggested from the goal (1.2). */
+  targets?: Targets;
   seat: Seat;
 }
 
@@ -63,10 +65,10 @@ Rules for questions:
 - Ask only questions whose answer changes what gets built. Never ask what the repository already answers.
 - At most 4 questions, each with 2 to 4 short options; "recommended" must be one of them.${answered.length ? '\n- The user already answered the questions above: return "questions": [] unless something new must be decided.' : ''}
 
-Rules for tasks: small, ordered, independently verifiable; each spec says what to change and how it's checked. Estimate each honestly: the files it touches, the changed lines, and the risk (high: security, data loss, migrations, public APIs). In "needs", list the ids of the questions whose answers the task can't be built without ([] when it can start right away: work starts before the user answers).${project.testCommand ? '' : '\nThere are no tests yet: make setting them up the first task and give the command in "test_command".'}${project.doneWhen ? '' : '\nThe user gave no "done when": in "done_when", say in one sentence how anyone can check the goal is met.'}
+Rules for tasks: small, ordered, independently verifiable; each spec says what to change and how it's checked. Estimate each honestly: the files it touches, the changed lines, and the risk (high: security, data loss, migrations, public APIs). In "needs", list the ids of the questions whose answers the task can't be built without ([] when it can start right away: work starts before the user answers).${project.testCommand ? '' : '\nThere are no tests yet: make setting them up the first task and give the command in "test_command".'}${project.doneWhen ? '' : '\nThe user gave no "done when": in "done_when", say in one sentence how anyone can check the goal is met.'}${project.targets ? '' : '\nIf this is a web page or app, say what it is made for in "targets": the screens ("computer", "tablet", "phone") and themes ("light", "dark") the goal calls for, and why in a few words. A dashboard for an office screen is computer only; a shop or landing page is computer and phone; add "dark" only when the goal or the existing code asks for it. Otherwise "targets": null.'}
 
 Reply with ONLY one JSON object:
-{"questions": [{"id": "q1", "question": "...", "why": "...", "options": ["...", "..."], "recommended": "..."}], "tasks": [{"title": "...", "spec": "...", "estimate": {"files": ["..."], "lines": 80, "risk": "low|medium|high"}, "needs": []}], "test_command": "npm test or null", "done_when": "... or null"}`;
+{"questions": [{"id": "q1", "question": "...", "why": "...", "options": ["...", "..."], "recommended": "..."}], "tasks": [{"title": "...", "spec": "...", "estimate": {"files": ["..."], "lines": 80, "risk": "low|medium|high"}, "needs": []}], "test_command": "npm test or null", "done_when": "... or null", "targets": {"screens": ["computer", "phone"], "themes": ["light"], "why": "..."} or null}`;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -112,12 +114,22 @@ export function parseClarify(text: string): Omit<ClarifyResult, 'seat'> | undefi
     .slice(0, 12);
   const test = str(json.test_command);
   const done = str(json.done_when);
+  const t = isObj(json.targets) ? json.targets : undefined;
+  const targets = t
+    ? Targets.safeParse({
+        screens: Array.isArray(t.screens) ? t.screens : [],
+        themes: Array.isArray(t.themes) ? t.themes : [],
+        source: 'planner',
+        why: `the planner's suggestion: ${str(t.why).slice(0, 200) || 'from the goal'}`,
+      })
+    : undefined;
   if (!questions.length && !tasks.length) return undefined;
   return {
     questions,
     tasks,
     ...(test && test !== 'null' && { testCommand: test }),
     ...(done && done !== 'null' && { doneWhen: done.slice(0, 500) }),
+    ...(targets?.success && { targets: targets.data }),
   };
 }
 

@@ -87,7 +87,7 @@ export async function snapshotTask(input: {
     try {
       const { url } = await inTime(server.start());
       const shots: Shot[] = [];
-      for (const s of shotPlan(project.pages, statesOf(dir, report))) {
+      for (const s of shotPlan(project.pages, statesOf(dir, report), project.targets)) {
         const snap = await inTime(
           input.snapshotter.capture(new URL(s.page.slice(1), url).href, s.view, s.state?.steps),
         );
@@ -159,7 +159,14 @@ export interface ReviewShot {
   path: string;
 }
 
-const PREFERRED = ['phone-dark', 'desktop-light', 'phone-light', 'desktop-dark'];
+const PREFERRED = [
+  'phone-dark',
+  'desktop-light',
+  'phone-light',
+  'desktop-dark',
+  'tablet-light',
+  'tablet-dark',
+];
 
 /**
  * At most `max` screenshots for a reviewer: the pages that changed most first, phone-dark and

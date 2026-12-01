@@ -24,6 +24,7 @@ export * from './preview/preview.js';
 export * from './preview/snapshot.js';
 export * from './preview/chrome.js';
 export * from './preview/shots.js';
+export * from './preview/targets.js';
 export * from './store/snapshots.js';
 export * from './store/usage.js';
 export * from './store/decisions.js';

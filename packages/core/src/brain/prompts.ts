@@ -6,6 +6,7 @@ import {
   QUESTION_RULE,
 } from './questions.js';
 import { SIZE } from './shape.js';
+import { targetsRule } from '../preview/targets.js';
 
 /** Optional context every agent prompt can carry. */
 export interface PromptExtras {
@@ -64,7 +65,7 @@ export function plannerPrompt(
 
 GOAL
 ${project.goal}
-${project.doneWhen ? `\nDONE WHEN\n${project.doneWhen}\n` : ''}${project.designDirection ? `\nDESIGN DIRECTION\n${project.designDirection}\n` : ''}
+${project.doneWhen ? `\nDONE WHEN\n${project.doneWhen}\n` : ''}${project.designDirection ? `\nDESIGN DIRECTION\n${project.designDirection}\n` : ''}${scopeSection(project)}
 TEST COMMAND (runs after every task; every task must keep it passing)
 ${testLine(project)}
 ${section(extras.decisions)}
@@ -152,7 +153,7 @@ export function builderPrompt(project: Project, task: Task, extras: BuilderExtra
 
 PROJECT GOAL
 ${project.goal}
-${project.designDirection ? `\nDESIGN DIRECTION\n${project.designDirection}\n` : ''}${section(extras.decisions)}
+${project.designDirection ? `\nDESIGN DIRECTION\n${project.designDirection}\n` : ''}${scopeSection(project)}${section(extras.decisions)}
 YOUR TASK: ${task.title}
 ${task.spec}
 ${
@@ -188,6 +189,24 @@ export interface ReviewExtras extends PromptExtras {
   dispute?: { asked: string; reply: string };
 }
 
+/**
+ * What the project is made for and what's out of scope (1.2): every agent sees it, so nobody
+ * builds a dark mode, a phone layout or a login page that wasn't asked for.
+ */
+export function scopeSection(
+  project: Pick<Project, 'targets' | 'outOfScope'>,
+  reviewer = false,
+): string {
+  const parts: string[] = [];
+  if (project.targets) parts.push(`\nMADE FOR\n${targetsRule(project.targets)}\n`);
+  if (project.outOfScope.length) {
+    parts.push(
+      `\nOUT OF SCOPE (don't build these${reviewer ? ', and never ask for them' : ''})\n${project.outOfScope.map((o) => `- ${o}`).join('\n')}\n`,
+    );
+  }
+  return parts.join('');
+}
+
 export function reviewerPrompt(
   project: Project,
   task: Task,
@@ -199,7 +218,7 @@ export function reviewerPrompt(
 
 PROJECT GOAL
 ${project.goal}
-${section(extras.decisions)}
+${scopeSection(project, true)}${section(extras.decisions)}
 TASK: ${task.title}
 ${task.spec}
 

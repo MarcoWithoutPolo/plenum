@@ -264,7 +264,7 @@ export interface Shot {
   state?: string;
   /** Why the state couldn't be fully replayed, if it couldn't. */
   stateError?: string;
-  size: 'desktop' | 'phone';
+  size: ShotSize;
   view: View;
   path: string;
   consoleErrors: string[];
@@ -282,8 +282,22 @@ export interface ShotDiff {
 
 export const SIZES = {
   desktop: { width: 1280, height: 800 },
+  tablet: { width: 768, height: 1024 },
   phone: { width: 390, height: 844 },
 } as const;
+
+export type ShotSize = keyof typeof SIZES;
+
+/** The shot sizes and color schemes a project's targets call for (1.2); all four views without. */
+export function viewsFor(
+  targets?: { screens: ('computer' | 'tablet' | 'phone')[]; themes: ('light' | 'dark')[] } | null,
+): { sizes: ShotSize[]; schemes: ('light' | 'dark')[] } {
+  if (!targets) return { sizes: ['desktop', 'phone'], schemes: ['light', 'dark'] };
+  const sizes = (['desktop', 'tablet', 'phone'] as const).filter((s) =>
+    targets.screens.includes(s === 'desktop' ? 'computer' : s),
+  );
+  return { sizes, schemes: [...targets.themes] };
+}
 
 /** "home" for "/", "settings" for "/settings", "a-b" for "/a/b". */
 export function pageSlug(page: string): string {
@@ -298,23 +312,26 @@ export function pageSlug(page: string): string {
 export interface PlannedShot {
   name: string;
   page: string;
-  size: 'desktop' | 'phone';
+  size: ShotSize;
   view: View;
   /** A sample state: its name and the steps to replay first. */
   state?: { name: string; steps: ShotStep[] };
 }
 
 /**
- * Every page, and every sample state, at both sizes in both schemes: at most 20 shots. The first
- * page comes first, then the sample states (the page in use), then the other pages.
+ * Every page, and every sample state, at each targeted size and scheme (all four views when the
+ * project has no targets): at most 20 shots. The first page comes first, then the sample states
+ * (the page in use), then the other pages.
  */
 export function shotPlan(
   pages: string[],
   states: { name: string; page: string; steps: ShotStep[] }[] = [],
+  targets?: Parameters<typeof viewsFor>[0],
 ): PlannedShot[] {
+  const { sizes, schemes } = viewsFor(targets);
   const views = (page: string, slug: string, state?: PlannedShot['state']) =>
-    (['desktop', 'phone'] as const).flatMap((size) =>
-      (['light', 'dark'] as const).map((scheme) => ({
+    sizes.flatMap((size) =>
+      schemes.map((scheme) => ({
         name: `${slug}-${size}-${scheme}`,
         page,
         size,
@@ -528,12 +545,12 @@ export function visualChecks(
     if (s.stateError && s.state) {
       notes.add(`The sample state "${s.state}" stopped at ${s.stateError}`);
     }
-    if (s.size === 'phone') {
+    if (s.size !== 'desktop') {
       const oldSmall = new Set(b?.metrics.smallTargets.map((t) => t.el));
       for (const t of s.metrics.smallTargets) {
         if (!oldSmall.has(t.el)) {
           sendBack.add(
-            `Too small to tap on phones (${shotPlace(s)}): ${t.el} is ${t.width}×${t.height} px, needs 44×44`,
+            `Too small to tap on ${s.size === 'tablet' ? 'tablets' : 'phones'} (${shotPlace(s)}): ${t.el} is ${t.width}×${t.height} px, needs 44×44`,
           );
         }
       }

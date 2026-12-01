@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -32,6 +32,13 @@ import {
   type SnapshotSet,
   type View,
 } from '../src/index.js';
+
+const ALL_VIEWS = {
+  screens: ['computer', 'phone'] as ('computer' | 'phone')[],
+  themes: ['light', 'dark'] as ('light' | 'dark')[],
+  source: 'you' as const,
+  why: 'every view',
+};
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -406,6 +413,8 @@ describe('Visual checks in a build', () => {
       repoPath: repo,
       goal: 'A board',
     });
+    // All four views (1.2 would otherwise read "computer only" from this page's code).
+    store.projects.update(project.id, { targets: ALL_VIEWS });
     // Judged by what the page serves: the first attempt's count is unreadable, the fix isn't.
     const snapshotter = new FakeSnapshotter(async (url) => {
       const html = await (await fetch(url)).text();
@@ -430,6 +439,72 @@ describe('Visual checks in a build', () => {
       'Low contrast in light mode on /: span.count "1" is 1.5:1, needs 4.5:1 (WCAG AA)',
     );
     expect(store.projects.listTasks(project.id)[0]!.status).toBe('merged');
+  });
+});
+
+describe('Made for (1.2)', () => {
+  it('a logic-only change takes no screenshots, and the targets come from the code once', async () => {
+    const repo = temp();
+    const git = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e', ...a], { cwd: repo });
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'index.html'), '<h1>Board</h1>');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'init');
+    const home = temp();
+    const store = new Store(':memory:');
+    let plans = 0;
+    const claude = new FakeAdapter(
+      {
+        reply: (req) =>
+          req.role === 'planner'
+            ? plans++ === 0
+              ? JSON.stringify({
+                  done: false,
+                  tasks: [
+                    { title: 'Add sums', spec: 'Add lib/sum.js.' },
+                    { title: 'Add a heading', spec: 'Change the heading.' },
+                  ],
+                })
+              : '{"done": true, "reason": "ok"}'
+            : '{"approve": true, "issues": [], "summary": "Looks right"}',
+      },
+      { id: 'claude' },
+    );
+    const codex = new FakeAdapter(
+      {
+        reply: 'done',
+        act: (req) => {
+          // One task at a time, in order: what's already there says which one this is.
+          if (!existsSync(join(req.cwd, 'lib', 'sum.js'))) {
+            mkdirSync(join(req.cwd, 'lib'), { recursive: true });
+            writeFileSync(join(req.cwd, 'lib', 'sum.js'), 'module.exports = (a, b) => a + b;\n');
+          } else writeFileSync(join(req.cwd, 'index.html'), '<h1>Board 2</h1>');
+        },
+      },
+      { id: 'codex' },
+    );
+    const project = await createProject(store, [{ provider: 'claude' }, { provider: 'codex' }], {
+      repoPath: repo,
+      goal: 'A board',
+    });
+    const shots: string[] = [];
+    const snapshotter = new FakeSnapshotter(async (url) => {
+      shots.push(url);
+      return {};
+    });
+    const brain = new Brain(
+      { store, adapters: adapterMap([claude, codex]), cwd: home },
+      project.id,
+      { home, snapshotter },
+    );
+    expect((await brain.run({ maxRounds: 10 })).kind).toBe('done');
+    const events = store.projects.events(project.id).map((e) => e.message);
+    expect(events).toContain('No change to what you see: no screenshots');
+    expect(events).toContain('Made for: Computer · light (from the code: no viewport tag)');
+    // Only the visual task was shot, at the one targeted view (before and after).
+    expect(store.projects.get(project.id)?.targets?.screens).toEqual(['computer']);
+    expect(events.filter((e) => e.startsWith('Screenshots: 1 shot of 1 page'))).toHaveLength(1);
   });
 });
 
@@ -583,6 +658,8 @@ describe('Visual review', () => {
         ...(opts.visualReview === false && { visualReview: false }),
       },
     );
+    // All four views (1.2 would otherwise read "computer only" from this page's code).
+    store.projects.update(project.id, { targets: ALL_VIEWS });
     const brain = new Brain(
       { store, adapters: adapterMap([...reviewers, codex]), cwd: home },
       project.id,
