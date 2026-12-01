@@ -1,5 +1,6 @@
 import { basename, resolve } from 'node:path';
 import type {
+  Targets,
   AskPolicy,
   GitHubLink,
   Permissions,
@@ -57,6 +58,9 @@ export interface CreateProjectInput {
    * tasks are queued, instead of a questions step before Start.
    */
   clarifyInRun?: boolean;
+  /** 1.2: what it's made for, when you chose it; and what's out of scope. */
+  targets?: Targets;
+  outOfScope?: string[];
 }
 
 /** Validate the repo and register a project. The repo's own checkout is left alone. */
@@ -103,6 +107,8 @@ export async function createProject(
     preset: custom ? null : (input.preset ?? null),
     ...(input.quick && { quick: true }),
     ...(input.clarifyInRun && !input.quick && { clarifyPending: true }),
+    ...(input.targets && { targets: input.targets }),
+    ...(input.outOfScope && { outOfScope: input.outOfScope }),
     name: input.name?.trim() || basename(root),
     repoPath: root,
     goal: input.goal.trim(),

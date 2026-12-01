@@ -28,6 +28,7 @@ import type { PullRequestStatus } from '@plenum/core';
 import type { LimitNotice, PermissionGaps, ProviderProblem } from '../../../shared/api';
 import { Dialog } from './Dialog';
 import { PresetPicker } from './presets';
+import { ScopeField, TargetsPicker, newTargetTasks, scopeLines } from './targets';
 import { QuestionCard } from './QuestionCard';
 import { Button, GitHubMark, ProviderDot, Thinking } from './bits';
 import {
@@ -601,6 +602,10 @@ export function ProjectSettingsDialog({
   const [visual, setVisual] = useState(project.visualReview);
   const [reviewEffort, setReviewEffort] = useState(project.reviewEffort);
   const [pages, setPages] = useState(project.pages.join(' '));
+  // 1.2: what it's made for, and what's out of scope.
+  const [targets, setTargets] = useState(project.targets);
+  const [scope, setScope] = useState(project.outOfScope.join('\n'));
+  const [taskForTargets, setTaskForTargets] = useState(true);
   const [gaps, setGaps] = useState<PermissionGaps>({});
   const [saving, setSaving] = useState(false);
 
@@ -620,7 +625,21 @@ export function ProjectSettingsDialog({
     setVisual(project.visualReview);
     setReviewEffort(project.reviewEffort);
     setPages(project.pages.join(' '));
+    setTargets(project.targets);
+    setScope(project.outOfScope.join('\n'));
+    setTaskForTargets(true);
   }, [open]);
+  const shownTargets = targets ?? { screens: ['computer', 'phone'], themes: ['light'] };
+  const targetsChanged =
+    JSON.stringify([targets?.screens, targets?.themes]) !==
+    JSON.stringify([project.targets?.screens, project.targets?.themes]);
+  // Compared with what it was, or with what the dialog showed when it wasn't decided yet.
+  const extraTasks = targets
+    ? newTargetTasks(
+        project.targets ?? { screens: ['computer', 'phone'], themes: ['light'] },
+        targets,
+      )
+    : [];
   const pageList = pages.split(/[\s,]+/).filter(Boolean);
   const badPage = pageList.find((p) => !p.startsWith('/'));
 
@@ -661,6 +680,12 @@ export function ProjectSettingsDialog({
       permissions,
       reviewEffort,
       preset: matched,
+      outOfScope: scopeLines(scope),
+      ...(targets &&
+        targetsChanged && {
+          targets: { screens: targets.screens, themes: targets.themes },
+          ...(taskForTargets && extraTasks.length && { targetTasks: extraTasks }),
+        }),
       ...(web && { visualReview: visual, pages: pageList.length ? pageList : ['/'] }),
     });
     setSaving(false);
@@ -713,6 +738,45 @@ export function ProjectSettingsDialog({
             className={textareaClass}
           />
         </Field>
+        <div className="grid grid-cols-2 gap-4">
+          {web && (
+            <Field
+              label="Made for"
+              hintBelow
+              hint={
+                targets
+                  ? targetsChanged
+                    ? 'Chosen by you. Screenshots, checks and reviews follow it.'
+                    : `Decided ${project.targets?.why ?? ''}. Screenshots, checks and reviews follow it.`
+                  : 'Not decided yet: read from the code at the first screenshots, or pick here.'
+              }
+            >
+              <TargetsPicker
+                value={shownTargets}
+                onChange={(t) => setTargets({ ...t, source: 'you', why: 'you chose' })}
+              />
+              {extraTasks.length > 0 && (
+                <label className="mt-2 flex cursor-pointer items-center gap-2 text-[12.5px]">
+                  <input
+                    type="checkbox"
+                    checked={taskForTargets}
+                    onChange={(e) => setTaskForTargets(e.target.checked)}
+                    className="size-4 accent-[var(--accent)]"
+                  />
+                  Add {extraTasks.length === 1 ? 'a task' : 'tasks'}: {extraTasks.join(', ')}
+                </label>
+              )}
+            </Field>
+          )}
+          <Field
+            label="Out of scope"
+            optional
+            hintBelow
+            hint="One per line. Every AI sees it; reviewers never ask for it."
+          >
+            <ScopeField value={scope} onChange={setScope} />
+          </Field>
+        </div>
         <div className="grid grid-cols-3 gap-4">
           <TestCommandField
             value={test}

@@ -28,6 +28,7 @@ import {
   type RetryStrategy,
   type ReviewEffort,
   type Routing,
+  type Targets,
 } from '@plenum/shared';
 import type { ClarifyResult, FolderState, GhIssue, GhRepo, GitHubStatus } from '@plenum/core';
 import type { PermissionGaps } from '../../../shared/api';
@@ -48,6 +49,7 @@ import {
   TestCommandField,
 } from '@/components/form';
 import { PresetDetails, PresetPicker } from '@/components/presets';
+import { ScopeField, TargetsPicker, scopeLines } from '@/components/targets';
 import { api } from '@/lib/api';
 import { useProjects } from '@/lib/projects';
 import { errorText, providerName, readyProviders, useApp } from '@/lib/store';
@@ -161,6 +163,15 @@ export function NewProjectWizard({
   const [suggestQuick, setSuggestQuick] = useState(true);
   /** Your choice for Quick task; null follows the suggestion. */
   const [quickChoice, setQuickChoice] = useState<boolean | null>(null);
+  // 1.2: what it's made for (null: read from the code or suggested from the goal), and scope.
+  const [targets, setTargets] = useState<Pick<Targets, 'screens' | 'themes'> | null>(null);
+  const [scope, setScope] = useState('');
+  const [likeId, setLikeId] = useState<string | null>(null);
+  const summaries = useProjects((s) => s.summaries);
+  const last = [...summaries]
+    .map((s) => s.project)
+    .filter((p) => p.targets || p.outOfScope.length)
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
   const values: PresetSettings = {
     reviewEffort,
     visualReview,
@@ -232,6 +243,9 @@ export function NewProjectWizard({
     setAdaptive(true);
     setCustomize(false);
     setQuickChoice(null);
+    setTargets(null);
+    setScope('');
+    setLikeId(null);
     setProjectId(null);
     setClarify(null);
     setClarifyError(null);
@@ -382,6 +396,9 @@ export function NewProjectWizard({
           reviewEffort,
           visualReview,
           preset: changed ? null : preset,
+          ...(targets && { targets }),
+          ...(scopeLines(scope).length && { outOfScope: scopeLines(scope) }),
+          ...(likeId && { likeProjectId: likeId }),
           draft: true,
           ...(issue &&
             repo && {
@@ -447,6 +464,9 @@ export function NewProjectWizard({
         visualReview,
         preset: changed ? null : preset,
         ...(quick ? { quick: true } : { clarifyInRun: true }),
+        ...(targets && { targets }),
+        ...(scopeLines(scope).length && { outOfScope: scopeLines(scope) }),
+        ...(likeId && { likeProjectId: likeId }),
         ...(issue &&
           repo && {
             github: {
@@ -814,6 +834,34 @@ export function NewProjectWizard({
               </div>
             </Field>
           )}
+          {last && !issue && (
+            <button
+              type="button"
+              aria-pressed={likeId === last.id}
+              onClick={() => {
+                if (likeId === last.id) {
+                  setLikeId(null);
+                  return;
+                }
+                setLikeId(last.id);
+                setTargets(
+                  last.targets
+                    ? { screens: last.targets.screens, themes: last.targets.themes }
+                    : null,
+                );
+                setScope(last.outOfScope.join('\n'));
+                if (last.designDirection) setDesign(last.designDirection);
+              }}
+              className={`inline-flex h-7.5 w-fit max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 text-[12.5px] ${
+                likeId === last.id
+                  ? 'border-accent bg-accent-soft text-accent-ink'
+                  : 'border-line-strong hover:bg-sunken'
+              }`}
+            >
+              Start like {last.name}
+              <span className="text-faint">targets, scope and decisions</span>
+            </button>
+          )}
           {!issue && (
             <div role="group" aria-label="Start from an example">
               <p className="text-[12.5px] font-semibold text-muted">Start from an example</p>
@@ -967,6 +1015,43 @@ export function NewProjectWizard({
                   onGaps={setGaps}
                 />
               </Field>
+
+              <div className="grid grid-cols-2 gap-4">
+                <Field
+                  label="Made for"
+                  hintBelow
+                  hint={
+                    targets
+                      ? 'Screenshots, checks and reviews cover only these.'
+                      : 'Read from the code, or suggested from the goal. Pick to decide yourself.'
+                  }
+                >
+                  <label className="mb-2 flex cursor-pointer items-center gap-2 text-[12.5px]">
+                    <input
+                      type="checkbox"
+                      checked={targets === null}
+                      onChange={(e) =>
+                        setTargets(
+                          e.target.checked
+                            ? null
+                            : { screens: ['computer', 'phone'], themes: ['light'] },
+                        )
+                      }
+                      className="size-4 accent-[var(--accent)]"
+                    />
+                    Decide from the code or the goal
+                  </label>
+                  {targets && <TargetsPicker value={targets} onChange={setTargets} />}
+                </Field>
+                <Field
+                  label="Out of scope"
+                  optional
+                  hintBelow
+                  hint="One per line. Every AI sees it; reviewers never ask for it."
+                >
+                  <ScopeField value={scope} onChange={setScope} />
+                </Field>
+              </div>
 
               <PresetDetails values={values} onChange={setValue} />
             </div>

@@ -29,6 +29,7 @@ test.beforeAll(async () => {
     });
   git('init', '-q', '-b', 'main');
   writeFileSync(join(repo, 'README.md'), '# greeter\n');
+  writeFileSync(join(repo, 'index.html'), '<h1>Greeter</h1>');
   writeFileSync(
     join(repo, 'package.json'),
     '{ "name": "greeter", "scripts": { "test": "node -e 0" } }\n',
@@ -127,4 +128,32 @@ test('a short goal that reads like one change is offered as a Quick task', async
     'one task, no planning',
   );
   await dialog.getByRole('button', { name: 'Close' }).click();
+});
+
+test('Made for and Out of scope (1.2): chosen in settings, shown on the page, with a task for a new target', async () => {
+  // The project started in the test above.
+  await page
+    .getByRole('button', { name: /^Projects/ })
+    .first()
+    .click();
+  await page
+    .getByRole('button', { name: /plenum-e2e-repo/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Project actions' }).click();
+  await page.getByRole('button', { name: 'Team and settings…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Project settings' });
+  await dialog
+    .getByRole('group', { name: 'Themes' })
+    .getByRole('checkbox', { name: 'Dark' })
+    .check();
+  await expect(dialog.getByRole('checkbox', { name: /Add a task: Add a dark mode/ })).toBeChecked();
+  await dialog.getByRole('textbox', { name: 'Out of scope' }).fill('No login\nEnglish only');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('No login · English only')).toBeVisible();
+  await expect(page.getByText('Computer and phone · light and dark')).toBeVisible();
+  await expect(
+    page.getByText(/Added a task for the new targets: Add a dark mode/).first(),
+  ).toBeVisible();
 });

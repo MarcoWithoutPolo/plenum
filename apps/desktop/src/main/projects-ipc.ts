@@ -15,6 +15,7 @@ import {
   type Project,
   Preset,
   ReviewEffort,
+  Targets,
 } from '@plenum/shared';
 import {
   activeLimits,
@@ -48,6 +49,7 @@ import {
   routingInsights,
   depsPlan,
   detectPreview,
+  targetsLine,
   previewAllowed,
 } from '@plenum/core';
 import { demoFailure } from './demo.js';
@@ -279,8 +281,31 @@ export function registerProjectIpc(
         ...(input.visualReview !== undefined && { visualReview: Boolean(input.visualReview) }),
         ...(input.quick && { quick: true }),
         ...(input.clarifyInRun && { clarifyInRun: true }),
+        ...(input.targets && { targets: chosenTargets(input.targets) }),
+        ...(Array.isArray(input.outOfScope) && {
+          outOfScope: input.outOfScope.map((o) => text(String(o), 200)),
+        }),
       }),
     );
+    // Start like another project: its active decisions come along (1.2).
+    const like = input.likeProjectId ? projects.get(String(input.likeProjectId)) : undefined;
+    if (like) {
+      for (const d of engine.store.decisions.list(like.id, { status: 'active' })) {
+        engine.store.decisions.add({
+          projectId: project.id,
+          kind: d.kind,
+          question: d.question,
+          answer: d.answer,
+          source: d.source,
+          ...(d.provider && { provider: d.provider }),
+        });
+      }
+      projects.log({
+        projectId: project.id,
+        kind: 'decision',
+        message: `Started like ${like.name}: its targets, out-of-scope list and decisions`,
+      });
+    }
     // A clone of a GitHub repository knows where it came from.
     const link = await timed('GitHub link', () =>
       linkRepo(engine, github, project).catch(() => undefined),
@@ -339,6 +364,10 @@ export function registerProjectIpc(
       ...(settings.preset !== undefined && {
         preset: settings.preset === null ? null : Preset.parse(settings.preset),
       }),
+      ...(settings.targets && { targets: chosenTargets(settings.targets) }),
+      ...(Array.isArray(settings.outOfScope) && {
+        outOfScope: settings.outOfScope.map((o) => text(String(o), 200)),
+      }),
       // The store keeps up to five, each starting with "/".
       ...(Array.isArray(settings.pages) && {
         pages: settings.pages
@@ -351,6 +380,25 @@ export function registerProjectIpc(
       kind: 'task',
       message: 'You changed the project settings; they apply from the next step',
     });
+    // Targets you just added come with their task ("Add a dark mode"), when you asked for it.
+    const added = (Array.isArray(settings.targetTasks) ? settings.targetTasks : [])
+      .map((t) => text(String(t), 120))
+      .filter(Boolean)
+      .slice(0, 5);
+    if (added.length) {
+      projects.addTasks(
+        project.id,
+        added.map((title) => ({
+          title,
+          spec: `${title}. The project's targets changed: ${targetsLine(next.targets!)}. Keep everything that works today working.`,
+        })),
+      );
+      projects.log({
+        projectId: project.id,
+        kind: 'task',
+        message: `Added ${added.length === 1 ? 'a task' : `${added.length} tasks`} for the new targets: ${added.join(', ')}`,
+      });
+    }
     announce(project.id, since);
     return next;
   });
@@ -760,4 +808,14 @@ export async function inspectRepo(path: string): Promise<RepoInfo> {
     case 'no_commits':
       return { path, ok: false, error: 'The repository has no commits yet.' };
   }
+}
+
+/** Targets you chose: checked against the schema, marked as yours. */
+function chosenTargets(t: { screens?: unknown; themes?: unknown }): Targets {
+  return Targets.parse({
+    screens: Array.isArray(t.screens) ? t.screens : [],
+    themes: Array.isArray(t.themes) ? t.themes : [],
+    source: 'you',
+    why: 'you chose',
+  });
 }

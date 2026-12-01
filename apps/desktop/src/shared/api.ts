@@ -26,6 +26,7 @@ import type {
   Permissions,
   Preset,
   Project,
+  Targets,
   ProjectDecision,
   RetryStrategy,
   ReviewEffort,
@@ -213,6 +214,11 @@ export interface NewProjectInput {
   quick?: boolean;
   /** Start at once: Clarify runs inside the run, questions go to the Inbox. */
   clarifyInRun?: boolean;
+  /** 1.2: chosen by you; left out, it's read from the code or suggested from the goal. */
+  targets?: Pick<Targets, 'screens' | 'themes'>;
+  outOfScope?: string[];
+  /** 1.2: start like this project: its targets, out-of-scope list and decisions. */
+  likeProjectId?: string;
 }
 
 /** What can change on an existing project. Applies from the next step. */
@@ -239,6 +245,11 @@ export interface ProjectSettings {
   pages?: string[];
   /** 1.1: the preset these settings match, or null (Custom). */
   preset?: Preset | null;
+  /** 1.2: what it's made for (you chose it), and what's out of scope. */
+  targets?: Pick<Targets, 'screens' | 'themes'>;
+  outOfScope?: string[];
+  /** 1.2: tasks to queue for targets you just added ("Add a dark mode"). */
+  targetTasks?: string[];
 }
 
 /** Per role: the reasons the brain would change the order (empty when it keeps yours). */

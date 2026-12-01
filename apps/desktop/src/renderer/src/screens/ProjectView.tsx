@@ -60,6 +60,7 @@ import { QUESTION_KINDS, useProjects } from '@/lib/projects';
 import { errorText, providerName, useApp } from '@/lib/store';
 import { PreviewPane } from '@/components/Preview';
 import { REVIEW_EFFORTS } from '@/components/presets';
+import { targetsText } from '@/components/targets';
 import { StartCheckNote } from '@/components/StartCheck';
 import type { StartCheck } from '@plenum/core';
 import { TaskDrawer } from './TaskDrawer';
@@ -456,6 +457,20 @@ function Header({
               {project.quick ? ' · quick task' : ''}
             </span>
           </dd>
+          {project.targets && (
+            <>
+              <dt className="text-faint">Made for</dt>
+              <dd title={project.targets.why}>{targetsText(project.targets)}</dd>
+            </>
+          )}
+          {project.outOfScope.length > 0 && (
+            <>
+              <dt className="text-faint">Out of scope</dt>
+              <dd className="max-w-72 [overflow-wrap:anywhere]">
+                {project.outOfScope.join(' · ')}
+              </dd>
+            </>
+          )}
           <dt className="text-faint">Repository</dt>
           <dd className="selectable truncate font-medium" title={project.repoPath}>
             {folderName(project.repoPath)}
