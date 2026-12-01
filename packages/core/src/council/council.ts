@@ -1,10 +1,20 @@
 import { homedir } from 'node:os';
-import type { AgentEvent, Message, MessageOutcome, Seat, Thread } from '@plenum/shared';
+import type {
+  AgreementPoint,
+  Attachment,
+  AgentEvent,
+  Message,
+  MessageOutcome,
+  Seat,
+  Thread,
+} from '@plenum/shared';
 import { newId } from '../store/store.js';
 import { collect, type RunResult } from '../collect.js';
 import { recordUsage, titleFrom, type EngineContext } from '../chat/service.js';
 import { renderTranscript, seatLabels } from '../chat/transcript.js';
 import { seatOptions } from '../seats.js';
+import { extractJson } from '../brain/json.js';
+import { withAttachments } from '../chat/attachments.js';
 import { linkSignals } from '../signals.js';
 
 export interface CouncilOptions {
@@ -20,6 +30,8 @@ export interface CouncilOptions {
   control?: CouncilControl;
   /** Members still answering after this long are skipped and the rest merged (Settings, MCP). */
   maxWaitMs?: number;
+  /** 1.3: files and images with the question; each member gets them as it can take them. */
+  attachments?: Attachment[];
 }
 
 export type CouncilUpdate =
@@ -91,7 +103,7 @@ export class Council {
 
   async ask(question: string, opts: CouncilOptions): Promise<CouncilResult> {
     const { store } = this.ctx;
-    if (!question.trim()) throw new Error('Question is empty');
+    if (!question.trim() && !opts.attachments?.length) throw new Error('Question is empty');
     if (opts.members.length === 0) throw new Error('A council needs at least one member');
     for (const seat of [...opts.members, ...(opts.synthesizer ? [opts.synthesizer] : [])]) {
       if (!this.ctx.adapters.has(seat.provider)) {
@@ -114,7 +126,12 @@ export class Council {
       .listMessages(thread.id)
       .filter((m) => m.role === 'user' || m.kind === 'council_merged');
     const groupId = newId('g');
-    const questionMsg = store.addMessage(thread.id, { role: 'user', content: question, groupId });
+    const questionMsg = store.addMessage(thread.id, {
+      role: 'user',
+      content: question,
+      groupId,
+      ...(opts.attachments?.length && { attachments: opts.attachments }),
+    });
 
     const labels = seatLabels(opts.members);
     const memberPrompt = prior.length
@@ -165,6 +182,7 @@ export class Council {
               opts.onEvent?.({ phase: 'member', index, label: labels[index]!, seat, event });
             },
             stops[index]!.signal,
+            true,
           ).then((result) => {
             finished.add(index);
             return result;
@@ -283,13 +301,15 @@ export class Council {
         if (opts.signal?.aborted) break;
       }
       const fellBack = by.provider !== synthesizer.provider;
+      const split = splitPoints(result!.text);
       merged = store.addMessage(thread.id, {
         role: 'assistant',
         kind: 'council_merged',
         provider: by.provider,
         model: result!.model ?? by.model ?? null,
         effort: by.effort ?? null,
-        content: result!.text,
+        content: split.text,
+        points: split.points,
         ok: result!.ok,
         error: result!.ok
           ? fellBack
@@ -315,18 +335,144 @@ export class Council {
     };
   }
 
+  /**
+   * Ask one member again after a round (1.3): the same question (with the conversation before
+   * it), by the same seat or another one. Its answer is replaced, and the merged answer redone.
+   */
+  async reask(
+    answerId: string,
+    opts: Pick<CouncilOptions, 'onEvent' | 'signal' | 'timeoutMs'> & { seat?: Seat } = {},
+  ): Promise<{ answer: Message; merged: Message | undefined }> {
+    const { store } = this.ctx;
+    const old = store.getMessage(answerId);
+    if (!old || old.kind !== 'council_answer' || !old.groupId) {
+      throw new Error("That is not a council member's answer.");
+    }
+    const all = store.listMessages(old.threadId);
+    const group = all.filter((m) => m.groupId === old.groupId);
+    const question = group.find((m) => m.role === 'user');
+    if (!question) throw new Error('The question of that round is gone.');
+    const prior = all.filter(
+      (m) => m.seq < question.seq && (m.role === 'user' || m.kind === 'council_merged'),
+    );
+    const seat: Seat = opts.seat ?? {
+      provider: old.provider!,
+      ...(old.model && { model: old.model }),
+      ...(old.effort && { effort: old.effort }),
+    };
+    if (!this.ctx.adapters.has(seat.provider)) {
+      throw new Error(`Provider not available: ${seat.provider}`);
+    }
+    const answers = () =>
+      store
+        .listMessages(old.threadId)
+        .filter((m) => m.groupId === old.groupId && m.kind === 'council_answer');
+    const seats = answers().map((m) => ({
+      provider: m.provider!,
+      ...(m.model && { model: m.model }),
+    }));
+    const index = answers().findIndex((m) => m.id === old.id);
+    const label = seatLabels(seats)[index] ?? seat.provider;
+    const memberPrompt = prior.length
+      ? `Earlier in this conversation:\n\n${renderTranscript(prior)}\n\nNew question:\n\n${question.content}`
+      : question.content;
+    const run = { ...opts, members: [seat], attachments: question.attachments };
+    const result = await this.run(
+      seat,
+      memberPrompt,
+      run,
+      (event) => opts.onEvent?.({ phase: 'member', index, label, seat, event }),
+      undefined,
+      true,
+    );
+    recordUsage(store, { seat, role: 'chat', source: 'council', refId: old.threadId }, result);
+    const answer = store.updateMessage(old.id, {
+      provider: seat.provider,
+      model: result.model ?? seat.model ?? null,
+      effort: seat.effort ?? null,
+      content: result.text,
+      ok: result.ok,
+      error: result.ok ? null : failure(result),
+      usage: result.usage,
+      durationMs: result.durationMs,
+      outcome: result.ok ? 'answered' : opts.signal?.aborted ? 'stopped' : 'failed',
+    })!;
+
+    // The merged answer, redone from the answers as they are now.
+    const mergedOld = group.find((m) => m.kind === 'council_merged');
+    if (!mergedOld) return { answer, merged: undefined };
+    const now = answers();
+    const labels = seatLabels(
+      now.map((m) => ({ provider: m.provider!, ...(m.model && { model: m.model }) })),
+    );
+    const good = now
+      .map((m, i) => ({ label: labels[i]!, message: m }))
+      .filter((a) => a.message.ok && a.message.outcome === 'answered' && a.message.content.trim());
+    if (good.length === 0) return { answer, merged: mergedOld };
+    if (good.length === 1) {
+      const only = good[0]!;
+      const merged = store.updateMessage(mergedOld.id, {
+        provider: only.message.provider,
+        model: only.message.model,
+        content: only.message.content,
+        ok: true,
+        error: null,
+        points: null,
+        outcome: 'answered',
+      });
+      return { answer, merged };
+    }
+    const by: Seat = {
+      provider: mergedOld.provider ?? seat.provider,
+      ...(mergedOld.model && { model: mergedOld.model }),
+    };
+    const merging = await this.run(
+      by,
+      synthesisPrompt(
+        question.content,
+        good.map((a) => ({ label: a.label, result: { text: a.message.content } as RunResult })),
+        prior,
+      ),
+      run,
+      (event) => opts.onEvent?.({ phase: 'synthesis', label: 'Synthesizer', seat: by, event }),
+    );
+    recordUsage(
+      store,
+      { seat: by, role: 'synthesizer', source: 'council', refId: old.threadId },
+      merging,
+    );
+    if (!merging.ok || !merging.text.trim()) return { answer, merged: mergedOld };
+    const split = splitPoints(merging.text);
+    const merged = store.updateMessage(mergedOld.id, {
+      content: split.text,
+      points: split.points,
+      ok: true,
+      error: null,
+      usage: merging.usage,
+      durationMs: merging.durationMs,
+      outcome: 'answered',
+    });
+    return { answer, merged };
+  }
+
   private run(
     seat: Seat,
     prompt: string,
     opts: CouncilOptions,
     onEvent: (event: AgentEvent) => void,
     own?: AbortSignal,
+    /** A member's run: it gets the question's attachments. */
+    member = false,
   ): Promise<RunResult> {
     const adapter = this.ctx.adapters.get(seat.provider)!;
     const { signal, dispose } = linkSignals(own, opts.signal);
+    const attached = member
+      ? withAttachments(prompt, opts.attachments, adapter.capabilities.vision)
+      : { prompt, images: [] };
     return collect(
       adapter.run({
-        prompt,
+        prompt: attached.prompt,
+        ...(attached.images.length && { images: attached.images }),
         cwd: this.ctx.cwd ?? homedir(),
         role: 'chat',
         readOnly: true,
@@ -337,6 +483,33 @@ export class Council {
       onEvent,
     ).finally(dispose);
   }
+}
+
+/**
+ * The synthesizer's main points, parsed off the end of its reply (1.3, the agreement meter). A
+ * reply without them, or with them malformed, keeps its text and has no points.
+ */
+export function splitPoints(text: string): { text: string; points: AgreementPoint[] | null } {
+  const at = text.search(/\n\s*POINTS\s*\n/);
+  if (at < 0) return { text, points: null };
+  const body = text.slice(text.indexOf('POINTS', at) + 'POINTS'.length);
+  const json = extractJson(body);
+  const raw =
+    json && typeof json === 'object' && Array.isArray((json as { points?: unknown }).points)
+      ? ((json as { points: unknown[] }).points as unknown[])
+      : null;
+  const list = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 12) : [];
+  const points = raw
+    ?.map((p) => (p && typeof p === 'object' ? (p as Record<string, unknown>) : {}))
+    .filter((p) => typeof p.point === 'string' && p.point.trim())
+    .slice(0, 8)
+    .map((p) => ({
+      point: String(p.point).trim().slice(0, 200),
+      agree: list(p.agree),
+      disagree: list(p.disagree),
+    }));
+  return { text: text.slice(0, at).trimEnd(), points: points?.length ? points : null };
 }
 
 function failure(result: RunResult): string {
@@ -361,6 +534,7 @@ export function synthesisPrompt(
     '- Where members disagree, say so plainly, and say which view is better supported and why.',
     '- Do not add facts no member stated unless you mark them [Synthesizer].',
     '- End with two short sections titled exactly "Where they agree" and "Where they differ". Write "Nothing significant" if a section is empty.',
+    `- After those, on a line of its own, write POINTS, then one JSON object on one line: {"points": [{"point": "a main point in a few words", "agree": [members], "disagree": [members]}]} with the 3 to 6 main points, using the member names ${names}.`,
     '',
     ...(prior.length ? ['Earlier in this conversation:', '', renderTranscript(prior), ''] : []),
     'Question:',

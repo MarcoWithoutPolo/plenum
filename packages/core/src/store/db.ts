@@ -293,7 +293,83 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
     addColumn(db, 'projects', 'targets', 'TEXT');
     addColumn(db, 'projects', 'out_of_scope', "TEXT NOT NULL DEFAULT '[]'");
   },
+  // v22 (1.3): files and images attached to messages, and one full-text index over chats,
+  // councils, projects, tasks and decisions, kept current by triggers.
+  (db) => {
+    addColumn(db, 'messages', 'attachments', 'TEXT');
+    addColumn(db, 'messages', 'points', 'TEXT');
+    db.exec(SEARCH_INDEX);
+  },
 ];
+
+/** The search index (1.3): FTS5, built in to SQLite. `parent` is the chat or project. */
+const SEARCH_INDEX = `
+  CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
+    kind UNINDEXED, ref UNINDEXED, parent UNINDEXED, body,
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+  DELETE FROM search_index;
+  INSERT INTO search_index (kind, ref, parent, body)
+    SELECT 'message', id, thread_id, content FROM messages;
+  INSERT INTO search_index (kind, ref, parent, body) SELECT 'thread', id, id, title FROM threads;
+  INSERT INTO search_index (kind, ref, parent, body)
+    SELECT 'project', id, id, name || char(10) || goal FROM projects;
+  INSERT INTO search_index (kind, ref, parent, body)
+    SELECT 'task', id, project_id, title || char(10) || spec FROM tasks;
+  INSERT INTO search_index (kind, ref, parent, body)
+    SELECT 'decision', id, project_id, question || char(10) || answer FROM decisions;
+
+  CREATE TRIGGER IF NOT EXISTS search_message_add AFTER INSERT ON messages BEGIN
+    INSERT INTO search_index (kind, ref, parent, body)
+      VALUES ('message', new.id, new.thread_id, new.content);
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_message_drop AFTER DELETE ON messages BEGIN
+    DELETE FROM search_index WHERE kind = 'message' AND ref = old.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_thread_add AFTER INSERT ON threads BEGIN
+    INSERT INTO search_index (kind, ref, parent, body) VALUES ('thread', new.id, new.id, new.title);
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_thread_change AFTER UPDATE OF title ON threads BEGIN
+    UPDATE search_index SET body = new.title WHERE kind = 'thread' AND ref = new.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_thread_drop AFTER DELETE ON threads BEGIN
+    DELETE FROM search_index WHERE kind = 'thread' AND ref = old.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_project_add AFTER INSERT ON projects BEGIN
+    INSERT INTO search_index (kind, ref, parent, body)
+      VALUES ('project', new.id, new.id, new.name || char(10) || new.goal);
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_project_change AFTER UPDATE OF name, goal ON projects BEGIN
+    UPDATE search_index SET body = new.name || char(10) || new.goal
+      WHERE kind = 'project' AND ref = new.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_project_drop AFTER DELETE ON projects BEGIN
+    DELETE FROM search_index WHERE parent = old.id AND kind IN ('project', 'task', 'decision');
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_task_add AFTER INSERT ON tasks BEGIN
+    INSERT INTO search_index (kind, ref, parent, body)
+      VALUES ('task', new.id, new.project_id, new.title || char(10) || new.spec);
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_task_change AFTER UPDATE OF title, spec ON tasks BEGIN
+    UPDATE search_index SET body = new.title || char(10) || new.spec
+      WHERE kind = 'task' AND ref = new.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_task_drop AFTER DELETE ON tasks BEGIN
+    DELETE FROM search_index WHERE kind = 'task' AND ref = old.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_decision_add AFTER INSERT ON decisions BEGIN
+    INSERT INTO search_index (kind, ref, parent, body)
+      VALUES ('decision', new.id, new.project_id, new.question || char(10) || new.answer);
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_decision_change AFTER UPDATE OF question, answer ON decisions
+  BEGIN
+    UPDATE search_index SET body = new.question || char(10) || new.answer
+      WHERE kind = 'decision' AND ref = new.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS search_decision_drop AFTER DELETE ON decisions BEGIN
+    DELETE FROM search_index WHERE kind = 'decision' AND ref = old.id;
+  END;
+`;
 
 /** ALTER TABLE ADD COLUMN that is safe to run again (a restored or rewound database). */
 function addColumn(db: DatabaseSync, table: string, column: string, type: string): void {
@@ -345,7 +421,8 @@ export function openDatabase(path = databasePath()): DatabaseSync {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new (sqlite().DatabaseSync)(path);
   // The wait first: switching to WAL needs a moment's lock another process may hold (E11).
-  db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  // 15 s: several processes opening an old database at once each wait through every step.
+  db.exec('PRAGMA busy_timeout = 15000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   if (path !== ':memory:') backupBeforeMigrating(db, path);
   migrate(db);
   return db;

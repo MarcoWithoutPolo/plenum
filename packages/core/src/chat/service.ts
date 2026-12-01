@@ -1,10 +1,19 @@
 import { homedir } from 'node:os';
-import type { AgentEvent, Message, ProviderId, Role, Seat, Thread } from '@plenum/shared';
+import type {
+  AgentEvent,
+  Attachment,
+  Message,
+  ProviderId,
+  Role,
+  Seat,
+  Thread,
+} from '@plenum/shared';
 import type { Adapter } from '../adapters/types.js';
 import { collect, type RunResult } from '../collect.js';
 import type { Store } from '../store/store.js';
 import type { RunSource } from '../store/usage.js';
 import { buildChatPrompt } from './transcript.js';
+import { withAttachments } from './attachments.js';
 import { seatOptions } from '../seats.js';
 import { HARD_CAP } from '../governor/governor.js';
 
@@ -24,6 +33,8 @@ export interface SendOptions {
   onEvent?: (event: AgentEvent) => void;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** 1.3: files and images saved with saveAttachment. */
+  attachments?: Attachment[];
 }
 
 export interface SendResult {
@@ -54,7 +65,7 @@ export class ChatService {
     const { store } = this.ctx;
     let thread = store.getThread(threadId);
     if (!thread) throw new Error(`No such thread: ${threadId}`);
-    if (!text.trim()) throw new Error('Message is empty');
+    if (!text.trim() && !opts.attachments?.length) throw new Error('Message is empty');
 
     const seat = resolveSeat(thread, opts);
     if (
@@ -71,13 +82,27 @@ export class ChatService {
     const adapter = this.adapter(seat.provider);
 
     const history = store.listMessages(thread.id);
-    const user = store.addMessage(thread.id, { role: 'user', content: text });
+    const user = store.addMessage(thread.id, {
+      role: 'user',
+      content: text,
+      ...(opts.attachments?.length && { attachments: opts.attachments }),
+    });
+    const attached = withAttachments(
+      buildChatPrompt(history, text, undefined),
+      opts.attachments,
+      adapter.capabilities.vision,
+    );
 
     const session = store.getProviderSession(thread.id, seat.provider);
     const run = (resume: boolean) =>
       collect(
         adapter.run({
-          prompt: buildChatPrompt(history, text, resume ? session?.lastSeq : undefined),
+          prompt: withAttachments(
+            buildChatPrompt(history, text, resume ? session?.lastSeq : undefined),
+            opts.attachments,
+            adapter.capabilities.vision,
+          ).prompt,
+          ...(attached.images.length && { images: attached.images }),
           cwd: this.ctx.cwd ?? homedir(),
           role: 'chat',
           readOnly: true,
@@ -121,7 +146,8 @@ export class ChatService {
       store.setProviderSession(thread.id, seat.provider, result.sessionId, reply.seq);
     }
     if (history.length === 0 && thread.title === 'New chat') {
-      thread = store.updateThread(thread.id, { title: titleFrom(text) })!;
+      const first = text.trim() || opts.attachments?.[0]?.name || 'New chat';
+      thread = store.updateThread(thread.id, { title: titleFrom(first) })!;
     }
     return { thread: store.getThread(thread.id)!, user, reply, result };
   }

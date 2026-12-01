@@ -1,12 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type {
-  Message,
-  MessageKind,
-  MessageOutcome,
-  ProviderId,
-  Thread,
-  ThreadMode,
-  Usage,
+import {
+  AgreementPoint,
+  Attachment,
+  type Message,
+  type MessageKind,
+  type MessageOutcome,
+  type ProviderId,
+  type Thread,
+  type ThreadMode,
+  type Usage,
 } from '@plenum/shared';
 import { openDatabase, transaction } from './db.js';
 import { newId } from './ids.js';
@@ -19,6 +21,19 @@ import { SnapshotStore } from './snapshots.js';
 import { CatalogStore } from './catalogs.js';
 
 export { newId };
+
+/** A search result (1.3): a chat or council (by its best match), or a project, task or decision. */
+export interface SearchHit {
+  kind: 'message' | 'thread' | 'project' | 'task' | 'decision';
+  ref: string;
+  /** The chat or project it's in. */
+  parent: string;
+  where: 'chat' | 'council' | 'project';
+  /** The chat's title or the project's name. */
+  title: string;
+  /** The text around the match, the matching words marked «like this». */
+  snippet: string;
+}
 
 export interface NewMessage {
   role: 'user' | 'assistant';
@@ -33,6 +48,8 @@ export interface NewMessage {
   durationMs?: number | null;
   groupId?: string | null;
   outcome?: MessageOutcome | null;
+  attachments?: Attachment[];
+  points?: AgreementPoint[] | null;
 }
 
 export interface QuotaReading {
@@ -145,6 +162,59 @@ export class Store {
     return rows.length === 1 ? toThread(rows[0]!) : undefined;
   }
 
+  /**
+   * Search chats, councils, projects, tasks and decisions (1.3): every word must appear (as a
+   * word or the start of one), best matches first, with the matching words marked «like this».
+   */
+  search(query: string, limit = 30): SearchHit[] {
+    const words = query
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}_]+/u)
+      .filter((w) => w.length > 0)
+      .slice(0, 8);
+    if (!words.length) return [];
+    const match = words.map((w) => `"${w.replace(/"/g, '')}"*`).join(' ');
+    const rows = this.db
+      .prepare(
+        `SELECT kind, ref, parent, snippet(search_index, 3, '«', '»', '…', 12) AS snippet
+           FROM search_index WHERE search_index MATCH ? ORDER BY rank LIMIT ?`,
+      )
+      .all(match, limit * 2) as {
+      kind: SearchHit['kind'];
+      ref: string;
+      parent: string;
+      snippet: string;
+    }[];
+    const seen = new Set<string>();
+    const hits: SearchHit[] = [];
+    for (const r of rows) {
+      // One hit per chat: its best message, or its title.
+      const key =
+        r.kind === 'message' || r.kind === 'thread' ? `t:${r.parent}` : `${r.kind}:${r.ref}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const inChat = r.kind === 'message' || r.kind === 'thread';
+      const title = (
+        inChat
+          ? this.db.prepare('SELECT title, mode FROM threads WHERE id = ?').get(r.parent)
+          : this.db
+              .prepare("SELECT name AS title, 'project' AS mode FROM projects WHERE id = ?")
+              .get(r.parent)
+      ) as { title: string; mode: string } | undefined;
+      if (!title) continue;
+      hits.push({
+        kind: r.kind,
+        ref: r.ref,
+        parent: r.parent,
+        where: !inChat ? 'project' : title.mode === 'council' ? 'council' : 'chat',
+        title: title.title,
+        snippet: r.snippet.replace(/\s+/g, ' ').trim(),
+      });
+      if (hits.length === limit) break;
+    }
+    return hits;
+  }
+
   listThreads(limit = 50): Thread[] {
     return (
       this.db.prepare('SELECT * FROM threads ORDER BY updated_at DESC LIMIT ?').all(limit) as Row[]
@@ -191,13 +261,15 @@ export class Store {
         durationMs: input.durationMs ?? null,
         groupId: input.groupId ?? null,
         outcome: input.outcome ?? null,
+        attachments: input.attachments ?? [],
+        points: input.points ?? null,
         createdAt: Date.now(),
       };
       this.db
         .prepare(
           `INSERT INTO messages (id, thread_id, seq, role, kind, provider, model, effort, content, ok, error,
-             usage, duration_ms, group_id, created_at, outcome)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             usage, duration_ms, group_id, created_at, outcome, attachments, points)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           message.id,
@@ -216,12 +288,64 @@ export class Store {
           message.groupId,
           message.createdAt,
           message.outcome,
+          message.attachments.length ? JSON.stringify(message.attachments) : null,
+          message.points ? JSON.stringify(message.points) : null,
         );
       this.db
         .prepare('UPDATE threads SET updated_at = ? WHERE id = ?')
         .run(message.createdAt, threadId);
       return message;
     });
+  }
+
+  getMessage(id: string): Message | undefined {
+    const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Row | undefined;
+    return row && toMessage(row);
+  }
+
+  /** Replace a message's answer in place (1.3: asking one council member again). */
+  updateMessage(
+    id: string,
+    patch: Pick<
+      NewMessage,
+      | 'provider'
+      | 'model'
+      | 'effort'
+      | 'content'
+      | 'ok'
+      | 'error'
+      | 'usage'
+      | 'durationMs'
+      | 'outcome'
+      | 'points'
+    >,
+  ): Message | undefined {
+    const current = this.getMessage(id);
+    if (!current) return undefined;
+    const next = { ...current, ...patch };
+    this.db
+      .prepare(
+        `UPDATE messages SET provider = ?, model = ?, effort = ?, content = ?, ok = ?, error = ?,
+           usage = ?, duration_ms = ?, outcome = ?, points = ? WHERE id = ?`,
+      )
+      .run(
+        next.provider ?? null,
+        next.model ?? null,
+        next.effort ?? null,
+        next.content,
+        next.ok ? 1 : 0,
+        next.error ?? null,
+        next.usage ? JSON.stringify(next.usage) : null,
+        next.durationMs ?? null,
+        next.outcome ?? null,
+        next.points ? JSON.stringify(next.points) : null,
+        id,
+      );
+    // The search index follows (its trigger only sees inserts and deletes).
+    this.db
+      .prepare("UPDATE search_index SET body = ? WHERE kind = 'message' AND ref = ?")
+      .run(next.content, id);
+    return this.getMessage(id);
   }
 
   listMessages(threadId: string): Message[] {
@@ -295,6 +419,20 @@ function toThread(r: Row): Thread {
   };
 }
 
+/** A JSON column checked against its schema; undefined when missing or not what it should be. */
+function lenient<T>(
+  v: unknown,
+  schema: { safeParse: (x: unknown) => { success: boolean; data?: T } },
+): T | undefined {
+  if (typeof v !== 'string' || !v) return undefined;
+  try {
+    const parsed = schema.safeParse(JSON.parse(v));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function toMessage(r: Row): Message {
   return {
     id: r.id as string,
@@ -312,6 +450,8 @@ function toMessage(r: Row): Message {
     durationMs: (r.duration_ms as number | null) ?? null,
     groupId: (r.group_id as string | null) ?? null,
     outcome: (r.outcome as MessageOutcome | null) ?? null,
+    attachments: lenient(r.attachments, Attachment.array()) ?? [],
+    points: lenient(r.points, AgreementPoint.array()) ?? null,
     createdAt: r.created_at as number,
   };
 }

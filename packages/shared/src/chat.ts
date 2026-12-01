@@ -26,6 +26,23 @@ export type MessageKind = z.infer<typeof MessageKind>;
 export const MessageOutcome = z.enum(['answered', 'failed', 'skipped', 'stopped']);
 export type MessageOutcome = z.infer<typeof MessageOutcome>;
 
+/** A file or image attached to a message (1.3), kept in Plenum's data folder. */
+export const Attachment = z.object({
+  name: z.string(),
+  path: z.string(),
+  kind: z.enum(['image', 'text']),
+  size: z.number(),
+});
+export type Attachment = z.infer<typeof Attachment>;
+
+/** One point of a merged council answer, and who agrees (1.3, the agreement meter). */
+export const AgreementPoint = z.object({
+  point: z.string(),
+  agree: z.array(z.string()),
+  disagree: z.array(z.string()),
+});
+export type AgreementPoint = z.infer<typeof AgreementPoint>;
+
 export const Message = z.object({
   id: z.string(),
   threadId: z.string(),
@@ -44,6 +61,10 @@ export const Message = z.object({
   groupId: z.string().nullable(),
   /** Council answers and merges: how it ended. Null for chat messages and older rows. */
   outcome: MessageOutcome.nullable().default(null),
+  /** 1.3: files and images sent with it. */
+  attachments: z.array(Attachment).default([]),
+  /** 1.3: a merged council answer's main points, and who agrees with each. */
+  points: z.array(AgreementPoint).nullable().default(null),
   createdAt: z.number(),
 });
 export type Message = z.infer<typeof Message>;

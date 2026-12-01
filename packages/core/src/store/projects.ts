@@ -622,7 +622,7 @@ function toProject(r: Row): Project {
     quick: r.quick === 1,
     clarifyPending: r.clarify_pending === 1,
     targets: parseTargets(r.targets),
-    outOfScope: cleanScope((parse(r.out_of_scope) as string[] | null) ?? []),
+    outOfScope: cleanScope(jsonList(r.out_of_scope)),
     status: r.status as ProjectStatus,
     statusReason: (r.status_reason as string | null) ?? null,
     createdAt: r.created_at as number,
@@ -645,6 +645,16 @@ export function cleanScope(items: string[]): string[] {
     if (out.length === 12) break;
   }
   return out;
+}
+
+/** A JSON list column, read leniently: anything else (or broken JSON) is an empty list. */
+function jsonList(v: unknown): string[] {
+  try {
+    const list = typeof v === 'string' ? (JSON.parse(v) as unknown) : null;
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function parseTargets(v: unknown): Targets | null {
